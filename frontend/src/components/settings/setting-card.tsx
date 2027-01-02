@@ -47,6 +47,7 @@ import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save
 export function SettingForm({
   name,
   onSave,
+  saveLast,
   dirty = false,
   changes = 0,
   saving = false,
@@ -61,6 +62,8 @@ export function SettingForm({
 }: {
   name: string
   onSave: () => Promise<boolean>
+  /** A write that leaves this page must wait for every other edited form to succeed. */
+  saveLast?: boolean
   dirty?: boolean
   changes?: number
   saving?: boolean
@@ -78,7 +81,8 @@ export function SettingForm({
   error?: React.ReactNode
   /**
    * Why the bar's Save is held while no field in the form is wrong: said in
-   * the bar in place of the field to fix.
+   * the bar in place of the field to fix. A held draft stays on the bar
+   * for Discard and the leave guard even if the form has become read-only.
    */
   held?: string
   children: React.ReactNode
@@ -86,9 +90,9 @@ export function SettingForm({
   const [form, setForm] = useState<HTMLFormElement | null>(null)
   const inert = useWaiting()
   const saveAll = useSaveBarEntry(
-    canEdit,
+    canEdit || (dirty && Boolean(held)),
     { name, dirty, changes, saving, invalid: invalid || Boolean(held), applies, note: held, form },
-    { save: onSave, discard: onDiscard },
+    { save: onSave, discard: onDiscard, saveLast },
   )
   return (
     <form

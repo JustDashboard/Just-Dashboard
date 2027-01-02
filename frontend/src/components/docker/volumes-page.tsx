@@ -145,7 +145,7 @@ export function VolumesPage() {
     [containers],
   )
   const volumes = useMemo(() => withLiveStates(list.data ?? [], states), [list.data, states])
-  const { confirm, dialog } = useConfirm([list, coverage], volumes)
+  const { confirm, dialog } = useConfirm([list, coverage], { volumes, read: list, fromList: true })
   const ownerOf = useVolumeOwners(containers)
   const backups = useMemo(() => {
     const map = new Map<string, Backup>()

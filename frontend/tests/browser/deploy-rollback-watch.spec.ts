@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { RollbackWatch } from "../../src/lib/types"
 import { expectSaved, mockProject, saveSettings } from "./deploy-fixture"
+import { holdRead, leave, nextRound, open, slowly } from "./instant-fixture"
 import { risen } from "./risen"
 
 /**
@@ -51,6 +52,67 @@ function watch(overrides: Partial<RollbackWatch> = {}): RollbackWatch {
 }
 
 test.describe("metric-gated rollback", () => {
+  const path = "/deploy/7/environments/12/rollback-watch"
+  const replacement = () =>
+    watch({
+      id: 5,
+      runId: 85,
+      releaseId: 21,
+      releaseNumber: 3,
+      warmReleaseId: 20,
+      warmReleaseNumber: 2,
+    })
+
+  test("a remembered window cannot keep or roll back the release that replaced it", async ({
+    page,
+  }) => {
+    const server = await mockProject(page, { rollbackWatch: watch() })
+    await page.goto("/deploy/7")
+    const keep = page.getByRole("button", { name: "Keep release #2" })
+    await expect(keep).toBeEnabled()
+    await leave(page)
+    const newer = replacement()
+    const release = await holdRead(page, path, {
+      watch: newer,
+      policy: newer.policy,
+      preview: false,
+    })
+    await open(page, "/deploy/7")
+    await slowly(keep).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Roll back instantly" })).toBeDisabled()
+    release()
+    await expect(page.getByRole("button", { name: "Keep release #3" })).toBeEnabled()
+    expect(server.actions()).toEqual([])
+  })
+
+  test("a rollback that changed releases has to be read again", async ({ page }) => {
+    const server = await mockProject(page, { rollbackWatch: watch() })
+    await page.goto("/deploy/7")
+    await page.getByRole("button", { name: "Roll back instantly" }).click()
+    const dialog = page.getByRole("dialog", { name: "Roll back instantly" })
+    const confirm = dialog.getByRole("button", { name: "Roll back", exact: true })
+    await expect(confirm).toBeEnabled()
+    const newer = replacement()
+    const release = await holdRead(page, path, {
+      watch: newer,
+      policy: newer.policy,
+      preview: false,
+    })
+    release()
+    await nextRound(page)
+    await expect(dialog).toContainText("Release #3 is removed")
+    await expect(confirm).toBeDisabled()
+    await dialog.getByRole("button", { name: "I have read it" }).click()
+    await expect(confirm).toBeEnabled()
+    expect(server.actions()).toEqual([])
+    const post = page.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith(`${path}/rollback`),
+    )
+    await confirm.click()
+    expect(await (await post).headerValue("X-JD-Expected-Window-Id")).toBe("5")
+    await expect(page).toHaveURL(/\/deploy\/7\/runs\/85$/)
+  })
+
   test("an open window reads as one sentence over the two releases and rolls back instantly", async ({
     page,
   }) => {
@@ -441,7 +503,8 @@ test.describe("metric-gated rollback", () => {
       const saves: unknown[] = []
       let late = true
       await page.route("**/environments/12/rollback-watch", async (route) => {
-        if (route.request().method() !== "GET" || !late) return route.fallback()
+        // The check before the first PUT must answer before there is a save to read back.
+        if (route.request().method() !== "GET" || !saves.length || !late) return route.fallback()
         late = false
         const policy = saves[0]
         await first.promise

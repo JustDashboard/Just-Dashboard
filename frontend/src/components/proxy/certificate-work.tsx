@@ -15,7 +15,7 @@ import {
   Trash,
   Warning,
 } from "@/components/icons"
-import { ApiError, del, errorMessage, get, post } from "@/lib/api"
+import { ApiError, errorMessage, get, post } from "@/lib/api"
 import {
   afterReload,
   certbotRunning,
@@ -33,7 +33,7 @@ import {
 import { copyText } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
 import type {
-  CaddyCertificateDelete,
+  CertbotCert,
   CertbotState,
   Certificate,
   DNSProvider,
@@ -42,14 +42,16 @@ import type {
   ServedCertificate,
   SigningRequest,
 } from "@/lib/types"
+import { useJobs } from "@/hooks/use-jobs"
 import { usePoll, type PollState } from "@/hooks/use-poll"
-import { useAuth } from "@/hooks/use-auth"
+import { useAuth, useReadSession } from "@/hooks/use-auth"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import type { Verb } from "@/components/verbs"
 import { JobIssuanceProblems } from "@/components/proxy/issuance-problems"
+import { certificateRemoval } from "@/components/proxy/certificate-removal"
 import { useProxy, useProxyRead } from "@/components/proxy/proxy-context"
 import { forceRenewal, IssueDialog, useRenew } from "@/components/proxy/certbot-panel"
 import { PemDecoder } from "@/components/proxy/cert-detail"
@@ -111,12 +113,10 @@ export type CertificateWork = {
   confirm: (request: ConfirmRequest) => void
   /** Bumped when a name is added to the watched domains, so the list reads again. */
   watchedAdded: number
-  /** Deletes a certbot lineage or an import, naming the sites that use it first. */
-  remove: (source: string, name: string, onDone?: () => void) => void
-  /** Deletes a certificate Caddy holds and no route serves; it asks first. */
-  removeCaddy: (cert: Certificate, onDone?: () => void) => void
-  /** Revokes a certbot lineage and deletes it; it asks first. */
-  revoke: (name: string, onDone?: () => void) => void
+  /** Deletes the selected certificate after checking what uses it. */
+  remove: (cert: Certificate | CertbotCert, onDone?: () => void) => void
+  /** Revokes the selected certbot certificate and deletes its lineage. */
+  revoke: (cert: Certificate | CertbotCert, onDone?: () => void) => void
   /** The verbs a certificate has, for its row's menu and its page. */
   verbsFor: (cert: Certificate, options?: { onDeleted?: () => void }) => Verb[]
   /** Whether certbot is replacing this certificate right now. */
@@ -144,6 +144,7 @@ export function useCertificateWork(): CertificateWork {
  */
 export function CertificateWorkProvider({ children }: { children: React.ReactNode }) {
   const { can } = useAuth()
+  const session = useReadSession()
   const { status } = useProxy()
   const router = useRouter()
   const params = useSearchParams()
@@ -151,7 +152,7 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
   const hasNginx = status?.nginx ?? false
 
   const certs = useProxyRead("certs")
-  const { confirm, dialog } = useConfirm(undefined, certs.data)
+  const { confirm, dialog } = useConfirm(undefined, certs)
   const certbot = usePoll<CertbotState>(
     (signal) => get("/certificates/certbot", undefined, signal),
     300_000,
@@ -191,10 +192,7 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
 
   // certbot's lock is the host's, not this tab's: a run started from another
   // tab, or before this page loaded, holds it just the same.
-  const jobs = usePoll<Job[]>((signal) => get("/jobs/", undefined, signal), 5_000, [], {
-    enabled: admin,
-    key: "/jobs",
-  })
+  const jobs = useJobs(admin)
   const elsewhere = runningCertbotJob(jobs.data)
   const certbotJob = certbotRunning(job) ? job : elsewhere
   // A run this console never showed ends unseen by the refresh above.
@@ -278,91 +276,10 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
     }
   }
 
-  const revoke = (name: string, onDone?: () => void) =>
-    confirm({
-      title: `Revoke ${name}`,
-      confirmLabel: "Revoke and delete",
-      description: (
-        <p className="text-destructive">
-          The authority publishes that this certificate is no longer to be trusted and the files are
-          deleted. There is no undo, and every client holding it starts refusing the site.
-        </p>
-      ),
-      action: async (c) => {
-        console_.attach(await post<Job>("/certificates/revoke", { name }, { confirm: c }))
-        onDone?.()
-      },
-    })
-
-  // Deleting revokes nothing. A certificate a site names is deleted only once
-  // the dialog has named those sites, and only then is force sent: nginx keeps
-  // serving it until its next reload, which fails for an enabled one.
-  const remove = (source: string, name: string, onDone?: () => void) =>
-    confirm((listed) => {
-      const usedBy = listed?.find((c) => c.source === source && c.name === name)?.usedBy ?? []
-      const force = usedBy.length > 0
-      return {
-        title: `Delete ${name}`,
-        confirmLabel: force ? "Delete anyway" : "Delete",
-        description: (
-          <div className="space-y-3">
-            <p>
-              {source === "certbot"
-                ? "certbot deletes the certificate, its key and its renewal configuration, so the renewal schedule stops renewing it. Nothing is revoked: a copy elsewhere stays valid until it expires."
-                : "The certificate, its key and the copies kept when it was replaced are deleted. Import the pair again to bring it back."}
-            </p>
-            {force && (
-              <>
-                <p className="text-destructive">
-                  {usedBy.length === 1 ? "This site names" : "These sites name"} it. nginx keeps
-                  serving it until its next reload, which fails for an enabled site until it names
-                  another certificate.
-                </p>
-                <ul className="space-y-1 font-id text-hint wrap-anywhere">
-                  {usedBy.map((site) => (
-                    <li key={site}>{site}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        ),
-        action: async () => {
-          if (source === "certbot") {
-            console_.attach(await post<Job>("/certificates/delete", { names: [name], force }))
-            onDone?.()
-            return
-          }
-          await del(`/certificates/imported/${encodeURIComponent(name)}`, {
-            query: { force: force ? 1 : undefined },
-          })
-          notify.success(`Deleted ${name}`)
-          certs.refresh()
-          onDone?.()
-        },
-      }
-    })
-
-  // What Caddy holds for a name no route serves. The server reads the routes
-  // again before it removes anything, and keeps one a route serves by then.
-  const removeCaddy = (cert: Certificate, onDone?: () => void) =>
-    confirm({
-      title: `Delete ${cert.name}`,
-      confirmLabel: "Delete",
-      description: (
-        <p>
-          Caddy no longer has this certificate. Nothing is revoked, and if a route asks for{" "}
-          {cert.domains.length === 1 ? "the name" : "one of its names"} later, Caddy orders a new
-          one.
-        </p>
-      ),
-      action: async () => {
-        await del<CaddyCertificateDelete>("/certificates/caddy", { body: { path: cert.path } })
-        notify.success(`Deleted ${cert.name}`)
-        certs.refresh()
-        onDone?.()
-      },
-    })
+  const revoke = (cert: Certificate | CertbotCert, onDone?: () => void) =>
+    confirm(certificateRemoval(cert, "revoke", session, console_.attach, onDone))
+  const remove = (cert: Certificate | CertbotCert, onDone?: () => void) =>
+    confirm(certificateRemoval(cert, "delete", session, console_.attach, onDone))
 
   const busy = certbotRunning(lockJob)
   // Only certbot's own file is replaced in place; a copy a site names
@@ -504,7 +421,7 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
         disabled: users.length > 0,
         reason:
           users.length > 0 ? `Served by ${users.map((user) => user.label).join(", ")}` : undefined,
-        run: () => removeCaddy(cert, options?.onDeleted),
+        run: () => remove(cert, options?.onDeleted),
       })
     }
     // certbot's lineages and the imports are this host's to delete too; a
@@ -516,7 +433,7 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
         icon: Trash,
         danger: true,
         disabled: from === "certbot" && busy,
-        run: () => remove(cert.source, cert.name, options?.onDeleted),
+        run: () => remove(cert, options?.onDeleted),
       })
     }
     if (from === "certbot" && canIssue) {
@@ -526,7 +443,7 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
         icon: Trash,
         danger: true,
         disabled: busy,
-        run: () => revoke(cert.name, options?.onDeleted),
+        run: () => revoke(cert, options?.onDeleted),
       })
     }
     return verbs
@@ -561,7 +478,6 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
     confirm,
     watchedAdded,
     remove,
-    removeCaddy,
     revoke,
     verbsFor,
     replacing,

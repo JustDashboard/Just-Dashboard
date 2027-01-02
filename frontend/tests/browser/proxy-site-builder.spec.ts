@@ -826,9 +826,7 @@ test("Routing opens with the keyboard in Domains and preserves answers on a trip
   await expect(phone.getByText(/Known proxies under Networking/)).toBeInViewport({ ratio: 1 })
 })
 
-test("a new site's default upstream is not warned about until somebody sets it", async ({
-  page,
-}) => {
+async function mockQuietUpstream(page: Page) {
   await mockProxy(page, { included: true })
   // Nothing listens on 3000 here, the port the blank form suggests.
   await page.route("**/api/v1/ports", (route) =>
@@ -837,6 +835,12 @@ test("a new site's default upstream is not warned about until somebody sets it",
       ports.filter((p) => p.port !== 3000),
     ),
   )
+}
+
+test("a new site's default upstream is not warned about until a preset selects it", async ({
+  page,
+}) => {
+  await mockQuietUpstream(page)
   const listed = page.waitForResponse((r) => r.url().endsWith("/api/v1/ports"))
   const sheet = await openNewSite(page)
   await listed
@@ -860,16 +864,23 @@ test("a new site's default upstream is not warned about until somebody sets it",
   ).toBeVisible()
   await expect(action(page, "Review")).toBeEnabled()
   await discard(page)
+})
 
-  // So is typing it, and so is a link that names it.
+test("typing the default upstream makes the warning appear", async ({ page }) => {
+  await mockQuietUpstream(page)
+  const listed = page.waitForResponse((r) => r.url().endsWith("/api/v1/ports"))
   const typed = await openNewSite(page)
+  await listed
   await typed.getByRole("textbox", { name: "Domains" }).fill("typed.example.com")
   await expect(typed.getByText(/Nothing is listening/)).toHaveCount(0)
   await typed.getByLabel("Send it to").fill("")
   await typed.getByLabel("Send it to").pressSequentially("http://127.0.0.1:3000")
   await expect(typed.getByText(/Nothing is listening on 127\.0\.0\.1:3000/)).toBeVisible()
   await discard(page)
+})
 
+test("a link that names the default upstream shows the warning", async ({ page }) => {
+  await mockQuietUpstream(page)
   await page.goto(
     "/proxy/sites?new=1&upstream=http%3A%2F%2F127.0.0.1%3A3000&domain=linked.example.com",
   )

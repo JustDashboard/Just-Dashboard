@@ -16,6 +16,9 @@ import type { Verb } from "@/components/verbs"
 /** An image as its verbs need it: its handles, and whether any container was made from it. */
 export type NamedImage = Pick<DockerImage, "id" | "repoTags" | "repoDigests"> & { inUse: boolean }
 
+/** An image that has disappeared or been left out of this removal cannot be added back. */
+export type ImageReading = (image: NamedImage) => NamedImage | undefined
+
 /**
  * Deletes one image, for its own verb and for a removal over several.
  *
@@ -54,8 +57,8 @@ export function useImageActions({
   onPulled,
   onRemoved,
 }: {
-  /** Of a `useConfirm` that is given how to find an image as it stands now. */
-  confirm: Confirm<(image: NamedImage) => NamedImage>
+  /** The question is put with the image as it stands now. */
+  confirm: Confirm<ImageReading>
   /** An image was pulled or given a name, or turned out to be in use: read again whatever draws it. */
   onChanged: () => void
   /**
@@ -76,11 +79,16 @@ export function useImageActions({
   const remove = (row: NamedImage) =>
     confirm((asItStands) => {
       const image = asItStands(row)
-      const others = imageNames(image).slice(1)
+      const others = image ? imageNames(image).slice(1) : []
       return {
         title: "Delete image",
         confirmLabel: "Delete",
-        description: (
+        held: !image || image.inUse,
+        description: !image ? (
+          <p>Check the image list again before removing {imagePhrase(row)}.</p>
+        ) : image.inUse ? (
+          <p>A container uses {imagePhrase(image)} now, so Docker will not delete it.</p>
+        ) : (
           <>
             <p>
               Deletes <b>{imagePhrase(image)}</b>
@@ -93,17 +101,14 @@ export function useImageActions({
               )}
               .
             </p>
-            {image.inUse ? (
-              <p>A container uses it now, so Docker will not delete it.</p>
-            ) : (
-              <p>
-                No container is using it. Anything that needs it later has to pull or rebuild it —
-                which for an image built here and never pushed means rebuilding from source.
-              </p>
-            )}
+            <p>
+              No container is using it. Anything that needs it later has to pull or rebuild it —
+              which for an image built here and never pushed means rebuilding from source.
+            </p>
           </>
         ),
         action: async (phrase) => {
+          if (!image || image.inUse) return
           const users = await deleteImage(image, phrase)
           if (users > 0) {
             notify.error(

@@ -1,4 +1,4 @@
-import { answers, mayKeep, type Kept } from "@/lib/answers"
+import { answers, mayKeep, type Kept, type Receipt } from "@/lib/answers"
 
 /**
  * What a read would have said the last time, without asking the server.
@@ -25,6 +25,7 @@ const RECALLING = AbortSignal.abort()
 
 type Probe = {
   reads: string[]
+  receipts: Receipt[]
   oldest: number
   open: boolean
   /** Only the addresses are wanted (`nameOf`): nothing is looked up. */
@@ -78,6 +79,8 @@ export function answerFromMemory<T>(address: string | undefined): Promise<T> {
   from.reads.push(address)
   const kept = from.naming ? undefined : answers.recall(address)
   if (!kept?.text) return nothing
+  const receipt = answers.receipt(address, kept.text)
+  if (receipt) from.receipts.push(receipt)
   from.oldest = Math.min(from.oldest, kept.at)
   return new Recalled<T>(from, true, JSON.parse(kept.text) as T) as unknown as Promise<T>
 }
@@ -90,6 +93,7 @@ export type Recollection<T> = {
   data?: T
   /** When the oldest answer in it was given. */
   at?: number
+  receipts?: Receipt[]
 }
 
 /** The caller's identity list as words, or nothing when it holds something words cannot name. */
@@ -102,7 +106,7 @@ function identityOf(deps: readonly unknown[]): string | undefined {
 
 /** Runs a fetcher against memory. What it returned, or `probe` alone when it threw. */
 function run<T>(ask: (signal: AbortSignal) => Promise<T>, naming: boolean) {
-  const mine: Probe = { reads: [], oldest: Infinity, open: true, naming }
+  const mine: Probe = { reads: [], receipts: [], oldest: Infinity, open: true, naming }
   // One recall inside another would be a fetcher that renders.
   if (probe) return { mine }
   probe = mine
@@ -138,10 +142,12 @@ export function recall<T>(
 ): Recollection<T> {
   const { mine, out } = run(ask, false)
   if (out instanceof Recalled)
-    return out.known && mine.oldest !== Infinity ? { data: out.value as T, at: mine.oldest } : {}
+    return out.known && mine.oldest !== Infinity
+      ? { data: out.value as T, at: mine.oldest, receipts: mine.receipts }
+      : {}
   const asked = askedBy(mine, out, deps, ask)
   const kept: Kept | undefined = asked && answers.recall(asked.name)
-  return kept ? { data: kept.made as T, at: kept.at } : {}
+  return kept ? { data: kept.made as T, at: kept.at, receipts: kept.inputs } : {}
 }
 
 /**
@@ -164,9 +170,16 @@ export const addressesOf = (ask: (signal: AbortSignal) => Promise<unknown>) =>
 export function rememberMade(
   asked: Asked,
   made: unknown,
-  { size, at = Date.now() }: { size: number; at?: number },
+  {
+    size,
+    at = Date.now(),
+    said,
+  }: { size: number; at?: number; said?: ReadonlyMap<string, unknown> },
   mark: number,
 ) {
-  if (made !== undefined && asked.reads.every(mayKeep))
-    answers.keep(asked.name, { made, size, at, reads: asked.reads }, mark)
+  // The naming probe stops at the first await. The live reader also saw the
+  // requests that depended on an earlier answer, such as a port's trace.
+  const reads = [...new Set([...asked.reads, ...(said?.keys() ?? [])])]
+  if (made !== undefined && reads.every(mayKeep))
+    answers.keep(asked.name, { made, size, at, reads }, mark)
 }

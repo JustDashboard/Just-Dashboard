@@ -1,6 +1,13 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
-import { expectSaved, json, mockProject, saveBar, saveSettings } from "./deploy-fixture"
-import { leave, nextRound, open } from "./instant-fixture"
+import {
+  expectSaved,
+  json,
+  mockProject,
+  saveBar,
+  saveSettings,
+  vulnerableScanReading,
+} from "./deploy-fixture"
+import { changeRead, leave, nextRound, open, slowly } from "./instant-fixture"
 
 /**
  * What a settings form stands on while it is saved and right after. The answer to a save stands
@@ -458,6 +465,197 @@ test("a switch that is put back after a save failed is no edit of what somebody 
   await next
   await expect(maintenance).toBeChecked()
   await expect(saveBar(page)).toHaveCount(0)
+})
+
+const rehearsal = {
+  enabled: true,
+  connectionId: 0,
+  whenUnavailable: "warn" as const,
+  restoreTimeoutSeconds: 600,
+  maxBackupMb: 2048,
+}
+
+test("the bar and Ctrl+S wait with a remembered rehearsal, including after a failed read", async ({
+  page,
+}) => {
+  test.slow()
+  await mockProject(page, { rehearsal })
+  const path = "/deploy/7/settings/build"
+  await page.goto(path)
+  const limit = page.locator("#rehearsal-restore")
+  await limit.fill("20")
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  await leave(page)
+  const held = Promise.withResolvers<void>()
+  let down = true
+  const sent: unknown[] = []
+  await page.route("**/api/v1/deploy/7/environments/12/rehearsal", async (route) => {
+    if (route.request().method() === "PUT") {
+      sent.push(route.request().postDataJSON())
+      return route.fallback()
+    }
+    await held.promise
+    if (down) return route.fulfill({ status: 502, body: "" })
+    return json(route, sent.at(-1) ?? { ...rehearsal, whenUnavailable: "block" })
+  })
+  await open(page, path)
+  const save = saveBar(page).getByRole("button", { name: "Save", exact: true })
+  await slowly(limit).toHaveValue("20")
+  await expect(save).toBeDisabled()
+  await expect(saveBar(page)).toContainText("waiting for the server")
+  await page.keyboard.press("Control+s")
+  held.resolve()
+  await slowly(page.getByText("Not updating", { exact: true }).first()).toBeVisible()
+  await expect(save).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  down = false
+  await slowly(page.getByRole("radio", { name: "Stop the release" })).toBeChecked()
+  await expect(save).toBeEnabled()
+  await expect(limit).toHaveValue("20")
+  expect(sent).toEqual([])
+  await saveSettings(page)
+  await expectSaved(page)
+  expect(sent).toEqual([{ ...rehearsal, whenUnavailable: "block", restoreTimeoutSeconds: 1200 }])
+})
+
+test("a long-open rehearsal keeps the edit on a failed check and stops for a changed policy", async ({
+  page,
+}) => {
+  await mockProject(page, { rehearsal })
+  await page.goto("/deploy/7/settings/build")
+  const form = page.getByRole("form", { name: "Migration rehearsal" })
+  const size = form.getByLabel("Largest backup restored")
+  await size.fill("4096")
+  await page.clock.setFixedTime(Date.now() + 60_000)
+  const sent: unknown[] = []
+  let failures = 0
+  const changed = { ...rehearsal, whenUnavailable: "block", restoreTimeoutSeconds: 635 }
+  await page.route("**/api/v1/deploy/7/environments/12/rehearsal", (route) => {
+    if (route.request().method() === "PUT") {
+      sent.push(route.request().postDataJSON())
+      return route.fallback()
+    }
+    if (failures < 2) {
+      failures++
+      return route.fulfill({ status: 502, body: "" })
+    }
+    return json(route, sent.at(-1) ?? changed)
+  })
+  await saveSettings(page)
+  await expect(form.getByRole("alert")).toContainText("502")
+  await expect(size).toHaveValue("4096")
+  expect(sent).toEqual([])
+  // Both the check and the ordinary refresh after its failure were unanswered.
+  await expect.poll(() => failures).toBe(2)
+  await saveSettings(page)
+  await expect(form.getByRole("alert")).toContainText("Somebody changed it")
+  await expect(form.getByRole("radio", { name: "Stop the release" })).toBeChecked()
+  await expect(size).toHaveValue("4096")
+  expect(sent).toEqual([])
+  await saveSettings(page)
+  await expectSaved(page)
+  expect(sent).toEqual([{ ...changed, maxBackupMb: 4096 }])
+})
+
+test("a scanning policy is checked even when it was just read", async ({ page }) => {
+  const dashboard = await mockProject(page, { vulnerabilities: vulnerableScanReading() })
+  await page.goto("/deploy/7/settings/build")
+  const form = page.getByRole("form", { name: "Vulnerability scanning" })
+  await form.getByRole("radio", { name: "Critical" }).click()
+  const answer = await changeRead(page, "/deploy/7/environments/12/vulnerabilities", (reading) => {
+    reading.policy.enabled = false
+  })
+  answer()
+  await saveSettings(page)
+  await expect(form.getByRole("alert")).toContainText("Somebody changed it")
+  await expect(form.getByRole("switch")).not.toBeChecked()
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  expect(dashboard.actions().filter((action) => action.startsWith("vulnerabilities:"))).toEqual([])
+})
+
+test("saving the window does not replace somebody else's rollback thresholds", async ({ page }) => {
+  const dashboard = await mockProject(page)
+  await page.goto("/deploy/7/settings/runtime")
+  const form = page.getByRole("form", { name: "Rollback watch" })
+  await form.getByLabel("Window").fill("25")
+  const answer = await changeRead(page, "/deploy/7/environments/12/rollback-watch", (reading) => {
+    reading.policy.minRequests = 100
+  })
+  answer()
+  await saveSettings(page)
+  await expect(form.getByRole("alert")).toContainText("Somebody changed it")
+  await expect(form.getByLabel("Requests before deciding")).toHaveValue("100")
+  await expect(form.getByLabel("Window")).toHaveValue("25")
+  expect(dashboard.actions()).not.toContain("rollback-policy")
+})
+
+test("a refusal while rollback terms are checked stops the save and keeps the edit", async ({
+  page,
+}) => {
+  const dashboard = await mockProject(page)
+  await page.goto("/deploy/7/settings/runtime")
+  const form = page.getByRole("form", { name: "Rollback watch" })
+  const requests = form.getByLabel("Requests before deciding")
+  await requests.fill("33")
+  const path = "/api/v1/deploy/7/environments/12/rollback-watch"
+  const before = await page.evaluate(
+    (path) => fetch(path).then((response) => response.json()),
+    path,
+  )
+  const current = { ...before, policy: { ...before.policy, windowSeconds: 601 } }
+  const first = Promise.withResolvers<void>()
+  let reads = 0
+  await page.route(`**${path}`, async (route) => {
+    if (dashboard.actions().includes("rollback-policy")) return route.fallback()
+    if (++reads === 1) {
+      await first.promise
+      return json(route, before)
+    }
+    if (reads === 2)
+      return route.fulfill({
+        status: 404,
+        json: { error: { code: "missing", message: "Environment not found." } },
+      })
+    return json(route, current)
+  })
+
+  await saveSettings(page)
+  await expect.poll(() => reads).toBe(1)
+  await nextRound(page)
+  await expect(page.locator("#rollback-watch").getByRole("status")).toContainText(
+    "Could not read the rollback terms",
+  )
+  first.resolve()
+  await expect(requests).toHaveValue("33")
+  await expect(form).toContainText("601 seconds")
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  expect(dashboard.actions()).not.toContain("rollback-policy")
+
+  // Both server windows round to ten minutes. The reviewed one must keep the extra second.
+  const sent = page.waitForRequest(
+    (request) => request.method() === "PUT" && request.url().endsWith("/rollback-policy"),
+  )
+  await saveSettings(page)
+  expect((await sent).postDataJSON()).toMatchObject({ minRequests: 33, windowSeconds: 601 })
+  await expectSaved(page)
+})
+
+test("an incomplete rollback reading offers a retry instead of editable default terms", async ({
+  page,
+}) => {
+  const dashboard = await mockProject(page)
+  await page.route(
+    "**/api/v1/deploy/7/environments/12/rollback-watch",
+    (route) => json(route, { policy: { keepWarm: false } }),
+    { times: 1 },
+  )
+  await page.goto("/deploy/7/settings/runtime")
+  const section = page.locator("#rollback-watch")
+  await expect(section.getByRole("alert")).toContainText("Could not read the rollback terms")
+  await expect(section.getByRole("switch")).toHaveCount(0)
+  await section.getByRole("button", { name: "Try again" }).click()
+  await expect(section.getByLabel("Window")).toHaveValue("10")
+  expect(dashboard.actions()).not.toContain("rollback-policy")
 })
 
 test("a form with no round of its own reads again when its save was never answered", async ({

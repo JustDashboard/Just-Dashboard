@@ -132,7 +132,10 @@ function VolumeBody({ name }: { name: string }) {
     () => (detail.data ? withLiveStates([detail.data], live.states)[0] : undefined),
     [detail.data, live.states],
   )
-  const { confirm, dialog } = useConfirm([detail, report, jobs], volume ? [volume] : [])
+  const { confirm, dialog } = useConfirm([detail, report, jobs], {
+    volumes: volume ? [volume] : [],
+    read: detail,
+  })
   const { verbsFor } = useVolumeVerbs({
     confirm,
     backupOf: () => backup,

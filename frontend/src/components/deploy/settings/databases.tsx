@@ -57,6 +57,7 @@ import {
 import { Select, SelectItem } from "@/components/ui/select"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
+import { Answered } from "@/components/answered"
 import { PreviewBranchesForm } from "@/components/deploy/settings/preview-branches"
 import { useConfiguration, useSettingDraft } from "@/components/deploy/settings/use-configuration"
 import {
@@ -831,16 +832,16 @@ function DatabasesBody({
         </div>
       </SettingSection>
 
-      {/* What the linked databases give pull request previews: saved apart,
-          on the page's save bar, for the next preview built. */}
+      {/* Preview policies are saved apart from the plan and rest on the links' own read. */}
       {observedLinks.length > 0 && (
-        <PreviewBranchesForm
-          projectId={projectId}
-          environmentId={environmentId}
-          links={observedLinks}
-          from={links.data}
-          onSaved={() => links.refresh()}
-        />
+        <Answered by={links}>
+          <PreviewBranchesForm
+            projectId={projectId}
+            environmentId={environmentId}
+            links={observedLinks}
+            read={links}
+          />
+        </Answered>
       )}
 
       <SettingForm
@@ -1280,6 +1281,9 @@ function BackupPolicy({
               disabled={!canAdmin || !jobs}
               id={`backup-job-${index}`}
               className="w-full"
+              displayValue={
+                !jobs && dependency.resourceId ? `Job #${dependency.resourceId}` : undefined
+              }
               placeholder={jobs ? "Choose a backup job" : "Loading…"}
             >
               {missing && (
@@ -1466,6 +1470,7 @@ function VolumeRow({
           disabled={!canAdmin || volumes.loading}
           id={`volume-${index}`}
           className="w-full"
+          displayValue={value || undefined}
           placeholder={volumes.loading ? "Loading…" : "Choose a volume"}
         >
           {value && !volume && <SelectItem value={value}>{value}</SelectItem>}

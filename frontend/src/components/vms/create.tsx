@@ -48,7 +48,7 @@ const BACK = { href: "/vms", label: "Virtual machines" }
 export function CreatePage() {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const inventory = useVMInventory(admin)
+  const inventory = useVMInventory(admin, { creating: true })
   const jobs = useVMJobs(admin)
   const search = useSearchParams()
   const provider = inventory.data?.providers.find((item) => item.id === search.get("provider"))
@@ -296,7 +296,7 @@ function CreateFlow({
       } else advance(at + 1)
       return
     }
-    if (!request || !jobs.data || jobs.error || error) return
+    if (!request || !jobs.data || jobs.loading || jobs.error || error) return
     const location = window.location.href
     submitting.current = true
     setPending(true)
@@ -508,7 +508,7 @@ function CreateFlow({
                   <Button
                     type="submit"
                     form={formId}
-                    pending={pending || (reviewing && !jobs.data && !jobs.error)}
+                    pending={pending || (reviewing && jobs.loading && !jobs.error)}
                     disabled={reviewing && (!request || !!error || !!jobs.error)}
                   >
                     {at === 1 ? "Continue" : at === 2 ? "Review" : "Create VM"}

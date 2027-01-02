@@ -5,10 +5,10 @@ import Link from "@/components/link"
 import { Key, Plus, Trash, UserMinus } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { del, get, post } from "@/lib/api"
-import { asListed } from "@/lib/current-row"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import type { AuthFile } from "@/lib/types"
+import { useReadSession } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
@@ -24,6 +24,7 @@ import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SecretField } from "@/components/secret-field"
+import { checkDeletion, deletionIdentity, dependencies } from "@/components/proxy/deletion"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 
 /** Who the login dialog is for: a new login, or a password change for one already there. */
@@ -44,15 +45,14 @@ type LoginTarget = { file: string; user: string; change: boolean }
  * every file made a list of three files a screen tall.
  */
 export function AuthFilesPanel() {
+  const session = useReadSession()
   const [target, setTarget] = useState<LoginTarget | null>(null)
   // The file whose sheet is open, by name, so the sheet follows the list as
   // logins come and go.
   const [opened, setOpened] = useState<string | null>(null)
-  const { data, error, loading, refresh } = usePoll<AuthFile[]>(
-    (signal) => get("/proxy/auth-files/", undefined, signal),
-    0,
-  )
-  const { confirm, dialog } = useConfirm({ refresh }, data)
+  const files = usePoll<AuthFile[]>((signal) => get("/proxy/auth-files/", undefined, signal), 0)
+  const { data, error, loading, refresh } = files
+  const { confirm, dialog } = useConfirm(files, files)
   const open = data?.find((file) => file.name === opened)
 
   const removeUser = (file: AuthFile, user: string) =>
@@ -75,14 +75,19 @@ export function AuthFilesPanel() {
 
   // The server refuses a file a site names unless told to go ahead, so the
   // sites are named here and going ahead is the confirmation.
-  const removeFile = (row: AuthFile) =>
-    confirm((files) => {
-      const file = asListed(files, row, (one) => one.name)
-      const inUse = file.usedBy.length > 0
+  const removeFile = (row: AuthFile) => {
+    const id = deletionIdentity(row)
+    confirm((now) => {
+      const file = now.data?.find((one) => one.name === row.name && deletionIdentity(one) === id)
+      const inUse = !!file?.usedBy.length
       return {
-        title: `Delete ${file.name}`,
+        title: `Delete ${row.name}`,
+        held: !file || now.loading || !!now.error,
+        comesTo: file && dependencies(file),
         confirmLabel: inUse ? "Delete anyway" : "Delete",
-        description: inUse ? (
+        description: !file ? (
+          <p>This password file changed or is no longer listed. Cancel and check the list again.</p>
+        ) : inUse ? (
           <p className="text-destructive">
             {file.usedBy.join(", ")} {file.usedBy.length === 1 ? "names" : "name"} this file. nginx
             keeps running without it, and every login to{" "}
@@ -93,12 +98,14 @@ export function AuthFilesPanel() {
           <p>No site names this file. Its logins are gone for good once it is deleted.</p>
         ),
         action: async () => {
-          await del(`/proxy/auth-files/${encodeURIComponent(file.name)}${inUse ? "?force=1" : ""}`)
+          await checkDeletion(file, refresh, session)
+          await del(`/proxy/auth-files/${encodeURIComponent(row.name)}${inUse ? "?force=1" : ""}`)
           setOpened(null)
           refresh()
         },
       }
     })
+  }
   const addLogin = (file = "") => setTarget({ file, user: "", change: false })
   // The login dialog and the confirmations. Opened from a file's sheet they
   // are drawn inside it, so each is layered over it: Escape and a press
@@ -141,7 +148,7 @@ export function AuthFilesPanel() {
           {loading && !data ? (
             <LoadingRows rows={2} />
           ) : error ? (
-            <ErrorState error={error} />
+            <ErrorState error={error} onRetry={refresh} />
           ) : !data?.length ? (
             <EmptyState
               icon={Key}

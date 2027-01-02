@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { currentDashboard } from "./current-dashboard"
-import { mockProject } from "./deploy-fixture"
+import { mockProject, pasteResponsePage } from "./deploy-fixture"
 import { mockDockerHost } from "./docker-fixture"
 import { mockHost } from "./host-fixture"
 import { navigationButton } from "./navigation-button"
@@ -227,6 +227,43 @@ test("a value typed and set aside is still there in a tab that outlived an updat
   await expect(sheet).toHaveCount(0)
   await go(/^General/, /settings\/general$/)
   await expect(page.getByRole("form", { name: "Source" })).toBeVisible()
+  expect(await sameTab()).toBe(false)
+})
+
+test("a hosted response draft survives project links after an update until it is saved", async ({
+  page,
+}) => {
+  const project = await mockProject(page, { runtimePlan: { errorPages: [502] } })
+  const server = await mockUpdate(page)
+  await page.goto("/deploy/7/settings/domains")
+  const gateway = page.getByRole("button", { name: "Edit 502 Bad gateway" })
+  const editor = page.getByRole("dialog", { name: /^502 Bad gateway/ })
+  const preview = editor.getByTitle("Preview of 502 Bad gateway")
+  const draft = "<h1>Gateway draft</h1>"
+  await gateway.click()
+  const lines = editor.locator(".monaco-editor .view-lines")
+  await expect(lines).toContainText("Shipped", { timeout: 20_000 })
+  await lines.click()
+  await pasteResponsePage(page, draft)
+  await expect(preview).toHaveAttribute("srcdoc", draft)
+  await editor.getByRole("button", { name: "Cancel" }).click()
+  await expect(editor).toHaveCount(0)
+
+  const sameTab = await server.tab()
+  await server.update()
+  const general = inSidebar(page, /^General/)
+  const source = page.getByRole("form", { name: "Source" })
+  await general.click()
+  await expect(source).toBeVisible()
+  expect(await sameTab()).toBe(true)
+  await inSidebar(page, /^Domains/).click()
+  await gateway.click()
+  await expect(preview).toHaveAttribute("srcdoc", draft)
+  await editor.getByRole("button", { name: "Save page" }).click()
+  await expect(editor).toHaveCount(0)
+  expect(project.routePages()["502"]).toBe(draft)
+  await general.click()
+  await expect(source).toBeVisible()
   expect(await sameTab()).toBe(false)
 })
 

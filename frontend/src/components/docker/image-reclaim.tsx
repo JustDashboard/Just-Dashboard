@@ -10,13 +10,13 @@ import type { CleanupPreview } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { CategoryRow, runCleanup } from "@/components/docker/cleanup"
+import { cleanupPreview, cleanupScope } from "@/components/docker/cleanup-scope"
 import {
   cleanupAside,
   cleanupReach,
   RECLAIM_CHOSEN,
   reclaimCategories,
   reclaimFailures,
-  reclaimTotal,
 } from "@/components/docker/images"
 import { LoadingRows } from "@/components/loading"
 import { Modal } from "@/components/modal"
@@ -44,14 +44,16 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
   const { can } = useAuth()
   const able = can("destructive")
   const preview = usePoll<CleanupPreview>(
-    (signal) => get<CleanupPreview>("/docker/cleanup/preview", undefined, signal),
+    (signal) => get<CleanupPreview>(cleanupPreview, undefined, signal),
     120_000,
     [],
-    { enabled: able, key: "/docker/cleanup/preview" },
+    { enabled: able, key: cleanupPreview },
   )
   const [open, setOpen] = useState(false)
-  // `null` until the reader changes a box: the offer follows the preview.
+  // The offer follows the preview until the question opens. A later poll
+  // cannot choose another category on the reader's behalf.
   const [picked, setPicked] = useState<Set<string> | null>(null)
+  const [reviewed, setReviewed] = useState<string>()
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
   const [failed, setFailed] = useState<ReturnType<typeof reclaimFailures>>([])
@@ -68,10 +70,13 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
     [categories],
   )
   const chosen = picked ?? offered
+  const sweep = cleanupScope(categories, chosen)
+  const changed = sweep.comesTo !== reviewed
+  const held = !able || preview.loading || Boolean(preview.error) || !sweep.comesTo || changed
   // What the sweep reaches: the unused images' prune takes the untagged too.
   const reach = cleanupReach(chosen)
-  const total = reclaimTotal(categories, reach)
-  const kinds = categories.filter((c) => reach.has(c.key) && c.items > 0).length
+  const total = sweep.total
+  const kinds = sweep.keys.length
   const empty = preview.data !== undefined && categories.every((c) => c.items === 0)
 
   const close = () => {
@@ -82,26 +87,27 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
   }
 
   const run = async () => {
-    if (!able || sending.current || kinds === 0) return
+    if (held || sending.current) return
     sending.current = true
     setBusy(true)
     try {
-      const keys = categories.filter((c) => reach.has(c.key) && c.items > 0).map((c) => c.key)
-      const { reports } = await runCleanup(keys)
-      const failures = reclaimFailures(keys, reports)
+      const { reports } = await runCleanup(sweep)
+      const failures = reclaimFailures(sweep.keys, reports)
       setFailed(failures)
       if (failures.length) {
-        setPicked(new Set(failures.map(({ key }) => key)))
+        const remaining = new Set(failures.map(({ key }) => key))
+        setPicked(remaining)
+        setReviewed(cleanupScope(categories, remaining).comesTo)
       } else {
         setOpen(false)
         setPicked(null)
       }
-      preview.refresh()
       onDone()
     } catch (err) {
       // The dialog stays, with what was chosen, to be tried again.
       notify.error("Could not reclaim the space", err)
     } finally {
+      preview.refresh()
       sending.current = false
       setBusy(false)
     }
@@ -112,6 +118,7 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
     if (next.has(key)) next.delete(key)
     else next.add(key)
     setPicked(next)
+    if (!changed) setReviewed(cleanupScope(categories, next).comesTo)
   }
 
   const dialog = (
@@ -148,7 +155,7 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
             variant="destructive"
             className="@max-2xs/overlay:w-full"
             onClick={run}
-            disabled={!able || busy || kinds === 0}
+            disabled={held || busy}
             pending={busy}
           >
             {total > 0 ? `Reclaim ${bytes(total)}` : "Reclaim"}
@@ -156,7 +163,7 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
         </>
       }
     >
-      {preview.error && !preview.data ? (
+      {preview.error ? (
         <ErrorState error={preview.error} onRetry={preview.refresh} retryable />
       ) : !preview.data ? (
         <LoadingRows rows={4} />
@@ -192,6 +199,23 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
               />
             ))}
           </ul>
+          {!busy && chosen.size > 0 && !sweep.comesTo ? (
+            <Notice tone="warning" title="A selected category is no longer available">
+              Cancel and review the cleanup again.
+            </Notice>
+          ) : !busy && changed && sweep.comesTo ? (
+            <Notice
+              tone="warning"
+              title="The cleanup changed"
+              action={
+                <Button size="sm" variant="outline" onClick={() => setReviewed(sweep.comesTo)}>
+                  I have read it
+                </Button>
+              }
+            >
+              Review what will be removed before continuing.
+            </Notice>
+          ) : null}
           {/* The one kind not offered, said, so its disk is not looked for here. */}
           <p className="text-hint text-muted-foreground">
             Volumes hold data, so they are removed one at a time from{" "}
@@ -213,6 +237,8 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
           empty,
           onPress: () => {
             // Read again, so the choice is of what is there now.
+            setPicked(offered)
+            setReviewed(cleanupScope(categories, offered).comesTo)
             preview.refresh()
             setOpen(true)
           },

@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test"
-import { changedBy } from "./answers"
-import { post, put } from "./api"
+import { answers, changedBy } from "./answers"
+import { del, post, put } from "./api"
 import { writes } from "./in-turn"
 
 /*
@@ -33,6 +33,9 @@ test("a write sent through api.ts is waited for until it is answered", async () 
   answered()
   await Promise.all([sent, next])
   expect(read).toBe(true)
+  // This read sends nothing. Let its turn go before the next test sends a write.
+  await turn()
+  expect(writes.out()).toBe(false)
 })
 
 test("so is one that fails", async () => {
@@ -41,6 +44,43 @@ test("so is one that fails", async () => {
   }
   await expect(post("/accounts/deploy/keys", {})).rejects.toThrow()
   expect(writes.out()).toBe(false)
+})
+
+test("a resource named like a read-only action is still a write from start to finish", async () => {
+  const list = "/docker/volumes/"
+  const keep = () => answers.keep(list, { text: "[]", size: 2 }, answers.mark())
+  for (const change of [del, put]) {
+    for (const name of ["preview", "count", "inspect"]) {
+      const release = holdFetch()
+      keep()
+      const before = answers.mark()
+      const pending = change(list + name)
+      try {
+        expect(writes.out()).toBe(true)
+        expect(answers.mark()).toBeGreaterThan(before)
+        expect(answers.fresh(list)).toBeUndefined()
+        keep()
+      } finally {
+        release()
+        await pending
+      }
+      expect(writes.out()).toBe(false)
+      expect(answers.fresh(list)).toBeUndefined()
+    }
+  }
+})
+
+test("a read-only preview leaves the list and the write queue alone", async () => {
+  const release = holdFetch()
+  const before = answers.mark()
+  const pending = post("/docker/containers/preview", {})
+  try {
+    expect(writes.out()).toBe(false)
+  } finally {
+    release()
+    await pending
+  }
+  expect(answers.mark()).toBe(before)
 })
 
 test("so is an upload, however it ends", () => {

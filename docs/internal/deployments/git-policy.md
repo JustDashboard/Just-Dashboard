@@ -36,8 +36,17 @@ Provider-supplied changed-path arrays are not trusted as complete. Generic signe
 remote branch and policy. Local/image sources have no branch to poll; their hooks still respect
 manual-only mode and configured path restrictions.
 
+A pass asks the remote in this process (`git_ref_reader.go`): one Git protocol v2 `ls-refs` request for
+the one ref over an HTTPS connection kept between passes, where `git ls-remote` started three processes
+and a new TLS handshake for every environment every five seconds. It speaks only to `https` remotes,
+follows no redirect, and sends a credential only to the host it was saved for. Whatever it does not
+recognise as an answer (another status, another protocol version, a redirect, a ref it cannot read) is
+not an answer: that remote is asked with `git ls-remote` instead, for ten minutes, with its own errors
+and its own words. SSH and local remotes always are, and so is every remote where git would go through a
+proxy set as `ALL_PROXY` with no `HTTPS_PROXY`, which Go's client does not read.
+
 Within one polling pass, environments with the same normalised remote, full ref and credential ID
-can share an `ls-remote` check. Each source is validated separately. A worker can use another
+can share a check of the remote. Each source is validated separately. A worker can use another
 environment's successful check to confirm an unchanged decision only when its own watched revision,
 policy and baseline still match. Otherwise the worker checks the remote again before comparing paths
 or queueing a deployment. This keeps an earlier observation from queueing an older revision after a
@@ -57,7 +66,12 @@ explicit `hostexec` argv. It does not check out code or run repository hooks. Co
 30 seconds, 1 MiB and 10,000 paths; missing commits, force-push history unavailable from the remote, or
 truncated results pause filtered automation with `changes_unavailable`. Full commits are compared with
 rename detection disabled, so both the old and new paths participate. Unfiltered branch monitoring
-continues to use `ls-remote` without fetching trees.
+reads the ref alone and fetches no trees.
+
+A branch that has not moved writes nothing on most passes: when it was last checked is noted every
+fifteen seconds, half of the thirty after which the page calls a watch stale, and through the store's
+bulk handle. A move, a decision or an error is written at once, as before. A credential's last use is
+noted at most once a minute.
 
 Existing installations inherit consistent enabled push-hook filters until an administrator saves an
 explicit environment policy. Conflicting legacy filters pause automation and are shown in the editor.

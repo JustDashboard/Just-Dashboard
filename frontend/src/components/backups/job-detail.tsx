@@ -41,6 +41,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
+import { StaleNotice } from "@/components/stale"
 import { LoadingRows } from "@/components/loading"
 import { HUE } from "@/components/live-figure"
 import { ReadingLine, ReadingMark } from "@/components/reading-line"
@@ -125,10 +126,17 @@ export function JobPage() {
   const { confirm, dialog } = useConfirm(jobPoll)
   const runs = usePoll(
     (signal) =>
-      get<{ runs: BackupRun[]; running: boolean }>(`/backups/${jobId}/runs`, undefined, signal),
+      get<{ runs: BackupRun[]; running: boolean }>(
+        `/backups/${jobId}/runs`,
+        { log: false },
+        signal,
+      ),
     5000,
     [jobId],
   )
+  // The first log read keeps what is under it off the page. Opening another
+  // run does not: the page would shrink under a reader who had scrolled it.
+  const [logShown, setLogShown] = useState(false)
   // History refreshes more often than settings. Reflect a run starting or
   // finishing in the header and Run now as soon as the new record arrives.
   const runList = runs.data?.runs ?? []
@@ -372,6 +380,8 @@ export function JobPage() {
                     key={shown.id}
                     onBack={() => openRun(null)}
                     run={shown}
+                    holdForLog={!logShown}
+                    onLog={() => setLogShown(true)}
                     verbs={runVerbs(shown)}
                     onBrowse={() => setSelectedId(shown.id)}
                     onRestorePaths={(paths) => setRestore({ run: shown, paths })}
@@ -568,6 +578,8 @@ function JobIdentity({
  */
 function RunInspector({
   run,
+  holdForLog,
+  onLog,
   verbs,
   canRestore,
   onBrowse,
@@ -577,6 +589,8 @@ function RunInspector({
   /** On a phone, back to the runs it was opened from. */
   onBack: () => void
   run: BackupRun
+  holdForLog: boolean
+  onLog: () => void
   verbs: Verb[]
   canRestore: boolean
   onBrowse: () => void
@@ -674,7 +688,7 @@ function RunInspector({
         </div>
       )}
 
-      <RunLog log={run.log} running={run.status === "running"} />
+      <RunOutput run={run} hold={holdForLog} onLog={onLog} />
       {run.manifest && <RunContents manifest={run.manifest} />}
       {run.manifest?.encryption && <RunEncryption encryption={run.manifest.encryption} />}
       {run.imported && <RunOrigin run={run} />}
@@ -687,6 +701,43 @@ function RunInspector({
       )}
     </section>
   )
+}
+
+/**
+ * The open run's log, which the polled list of runs leaves out. It is written
+ * when the run ends, and seldom added to after that.
+ */
+function RunOutput({ run, hold, onLog }: { run: BackupRun; hold: boolean; onLog: () => void }) {
+  const running = run.status === "running"
+  const output = usePoll(
+    (signal) => get<{ log: string }>(`/backups/runs/${run.id}/log`, undefined, signal),
+    15000,
+    [run.id, running],
+    { enabled: !running },
+  )
+  const settled = !output.loading
+  useEffect(() => {
+    if (settled) onLog()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- said once, when it settles
+  }, [settled])
+  if (running) return <RunLog log="" running />
+  if (output.data) {
+    return (
+      <>
+        <StaleNotice
+          reading="backup log"
+          error={output.error}
+          lastSuccess={output.lastSuccess}
+          refresh={output.refresh}
+          verb="Retry backup log"
+        />
+        <RunLog log={output.data.log} running={false} />
+      </>
+    )
+  }
+  if (output.error)
+    return <ErrorState what="the backup log" error={output.error} onRetry={output.refresh} />
+  return <LoadingRows rows={3} hold={hold} label="Loading the backup log" />
 }
 
 /** Who started a restore check, as the run's own trigger is said. */

@@ -229,7 +229,7 @@ export const watchSessionHost = (listener: () => void) => {
  */
 export function SessionActions({ floating = false }: { floating?: boolean }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
-  const { docks, occupied } = useBottomStack()
+  const { docks, occupied, nav } = useBottomStack()
   const id = useStackOccupant(element, "dock", { active: floating })
   useEffect(() => {
     if (!element) return
@@ -242,6 +242,7 @@ export function SessionActions({ floating = false }: { floating?: boolean }) {
     <div
       ref={setElement}
       data-slot="session-actions"
+      data-glass={nav ? "solid" : undefined}
       className={cn(
         "flex items-center",
         floating &&

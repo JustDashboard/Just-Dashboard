@@ -912,7 +912,7 @@ function KeyDialog({
 
   const guard = useDiscardGuard({
     oneTime: secret ? "API key" : undefined,
-    busy,
+    oneTimePending: busy,
     onClose: close,
   })
   // Creation, a cancelled dismissal and a completed revocation can each

@@ -6,18 +6,21 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useOptimistic,
+  useRef,
   useState,
 } from "react"
 import Link from "@/components/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Database } from "@/components/icons"
 import { get } from "@/lib/api"
-import { useSessionState } from "@/lib/view-state"
+import { holdNavigation } from "@/lib/link-guard"
+import { useMemoryState, useSessionState } from "@/lib/view-state"
 import type { DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Page, PageContext, PageState } from "@/components/page"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -29,6 +32,13 @@ import {
   type SectionParams,
   type SelectionKey,
 } from "@/components/database/engine"
+import {
+  canReviewAddress,
+  rememberWaiting,
+  restartTarget,
+  settingsAddress,
+  type SavedAddress,
+} from "@/components/database/ops/settings-pending-model"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import {
   KNOWN_DATABASES_KEY,
@@ -93,6 +103,12 @@ export type DatabaseContextValue = {
   conn: DbConnection
   /** `GET /databases/{id}` in full; `undefined` only while a read of it has failed. */
   summary: DbConnectionSummary | undefined
+  /** The saved row and this visit's summary agree on the server to act on. */
+  powerTarget: string | undefined
+  awaitingAddress: boolean
+  /** Accept a superseding address only after the list and summary have both confirmed it. */
+  reviewAddress: (() => void) | undefined
+  addressSaved: (row: DbConnection) => void
   /** The registry's entry for this connection: its words, its pages, what it can do. */
   engine: Engine
   status: DatabaseStatus
@@ -178,11 +194,46 @@ function linksFrom(
   }
 }
 
+// The ID survives an address change. Every menu and setup must wait with
+// Settings for the saved row and a new summary, even after leaving the page.
+function usePowerTarget(
+  id: number,
+  row: DbConnection | undefined,
+  summary: PollState<DbConnectionSummary>,
+  currentRow: boolean,
+) {
+  const [saved, setSaved] = useMemoryState<SavedAddress | null>(
+    `databases.${id}.settings.address`,
+    null,
+  )
+  const latest = useRef({ previousRow: row, previous: summary.data })
+  useLayoutEffect(() => {
+    latest.current = { previousRow: row, previous: summary.data }
+  }, [row, summary.data])
+  const addressSaved = useCallback(
+    (row: DbConnection) => {
+      rememberWaiting(id, [])
+      setSaved({ address: settingsAddress(row), ...latest.current })
+    },
+    [id, setSaved],
+  )
+  const details = currentRow && !summary.loading && !summary.error ? summary.data : undefined
+  const powerTarget = row && restartTarget(row, details, saved)
+  const clear = useCallback(() => {
+    setSaved((held) => (held === saved ? null : held))
+  }, [saved, setSaved])
+  useEffect(() => {
+    if (saved && powerTarget) clear()
+  }, [saved, powerTarget, clear])
+  const reviewAddress = saved && row && canReviewAddress(row, details, saved) ? clear : undefined
+  return { powerTarget, awaitingAddress: Boolean(saved), reviewAddress, addressSaved }
+}
+
 export function DatabaseProvider({ id, children }: { id: number; children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const { connections, loaded, error, drivers, driversSettled, refresh } = useDatabases()
+  const { connections, loaded, error, asked, drivers, driversSettled, refresh } = useDatabases()
 
   const listed = connections.find((c) => c.id === id)
   // An id the list does not hold is not yet a database that does not exist:
@@ -238,6 +289,15 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
   const conn = useMemo<DbConnection | undefined>(
     () => (connKey ? JSON.parse(connKey) : undefined),
     [connKey],
+  )
+
+  const currentRow = listed ? asked !== undefined && !error : !recheck.loading && !recheck.error
+  // The list returns a new row on every read. The memoized connection deliberately does not.
+  const { powerTarget, awaitingAddress, reviewAddress, addressSaved } = usePowerTarget(
+    id,
+    found,
+    summary,
+    currentRow,
   )
 
   const engine = useMemo(() => (conn ? engineFor(conn, drivers) : undefined), [conn, drivers])
@@ -334,7 +394,10 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
     [carries, place, router, setSidebarPlace],
   )
   const goto = useCallback<DatabaseContextValue["goto"]>(
-    (target, next) => router.push(href(target, next)),
+    (target, next) => {
+      const to = href(target, next)
+      if (!holdNavigation(to)) router.push(to)
+    },
     [router, href],
   )
   const select = useCallback<DatabaseContextValue["select"]>(
@@ -364,6 +427,10 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
             id,
             conn,
             summary: summary.data,
+            powerTarget,
+            awaitingAddress,
+            reviewAddress,
+            addressSaved,
             engine,
             status,
             selection,
@@ -381,6 +448,10 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
       conn,
       engine,
       summary.data,
+      powerTarget,
+      awaitingAddress,
+      reviewAddress,
+      addressSaved,
       status,
       selection,
       href,

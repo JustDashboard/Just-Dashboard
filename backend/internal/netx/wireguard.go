@@ -213,6 +213,9 @@ func (s *Service) readWireGuard(ctx context.Context, only string, withStore bool
 	}
 
 	for _, name := range sorted {
+		if err := ctx.Err(); err != nil {
+			return v, err
+		}
 		ifc := WGInterface{Name: name, Addresses: []string{}, DNS: []string{}, Peers: []WGPeer{}, Alerts: []WGAlert{}}
 		var clients map[string]VPNClient
 		if withStore {
@@ -238,6 +241,9 @@ func (s *Service) readWireGuard(ctx context.Context, only string, withStore bool
 		}
 		if v.Systemd && conf != nil {
 			unit := "wg-quick@" + name
+			// Overlap the two checks for this interface only. An inventory
+			// can contain hundreds of units the caller may never reach.
+			ahead(ctx, []string{"systemctl", "is-active", unit})
 			enabled, _ := run(ctx, "systemctl", "is-enabled", unit)
 			active, _ := run(ctx, "systemctl", "is-active", unit)
 			ifc.Enabled = strings.TrimSpace(enabled) == "enabled"

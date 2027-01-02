@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
@@ -25,7 +26,8 @@ const statusReadTimeout = 30 * time.Second
 // statusCache is the last firewall read and the one in flight. gen moves on
 // every change the dashboard makes, so a read begun before a change is never
 // kept or handed to a caller who asked after it. at is when the kept read
-// began: what it says is no older than that.
+// began: what it says is older than that by at most the few seconds for which
+// a command's answer is shared (hostexec.WithSharedReads).
 type statusCache struct {
 	mu     sync.Mutex
 	gen    uint64
@@ -58,8 +60,10 @@ func (s *Service) RecentStatus(ctx context.Context) (*FirewallStatus, error) {
 }
 
 // SharedStatus shares an in-progress host read between the overview, rule
-// list and access checks. It never uses a completed read. Access decisions
-// still belong to the request, and changes always call Status directly.
+// list and access checks. It never uses a completed status; the commands
+// under it may be a moment old, and never from before a change the dashboard
+// made (hostexec.ForgetReads). Access decisions still belong to the request,
+// and changes always call Status directly.
 func (s *Service) SharedStatus(ctx context.Context) (*FirewallStatus, error) {
 	return s.sharedStatus(ctx, false)
 }
@@ -88,7 +92,9 @@ func (s *Service) sharedStatus(ctx context.Context, reuse bool) (*FirewallStatus
 }
 
 func (s *Service) readStatus(flight *statusFlight) {
-	ctx, cancel := context.WithTimeout(context.Background(), statusReadTimeout)
+	// It is a read for pages, so its commands may be ones another reader of
+	// the same moment ran (the overview asks ufw whether it is active too).
+	ctx, cancel := context.WithTimeout(hostexec.WithSharedReads(context.Background()), statusReadTimeout)
 	defer cancel()
 	read := s.status.read
 	if read == nil {
@@ -120,10 +126,15 @@ func (s *Service) readStatus(flight *statusFlight) {
 // table's included.
 func (s *Service) FirewallChanged() { s.firewallChanged() }
 
-// firewallChanged forgets the kept read. Every method that changes the
-// firewall defers it, so it runs once the change is made, whether or not the
-// change succeeded: a half-applied plan is still a change.
+// firewallChanged forgets the kept read, ufw's kept listings and what the
+// host's tools were last heard to say. Every method that changes the firewall
+// defers it, so it runs once the change is made, whether or not the change
+// succeeded: a half-applied plan is still a change. The commands' answers go
+// first, so a status read begun after this one is of the server after it, a
+// recovery that ran outside any request included.
 func (s *Service) firewallChanged() {
+	hostexec.ForgetReads()
+	listings.forget()
 	s.status.mu.Lock()
 	s.status.gen++
 	s.status.value = nil

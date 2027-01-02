@@ -939,6 +939,7 @@ function MapReports({
     <div
       ref={ref}
       data-slot="map-reports"
+      data-glass="solid"
       className={cn(
         "absolute top-3 left-3 max-h-[40%] overflow-y-auto overscroll-contain glass-menu px-4 py-2.5",
         notices ? "max-w-[min(26rem,calc(100%-1.5rem))]" : "max-w-[min(28rem,80%)] space-y-1.5",
@@ -1054,6 +1055,7 @@ function SaveWord({ state, aboveControls }: { state: SaveState; aboveControls: b
       {state && (
         <span
           data-slot="map-saved"
+          data-glass="solid"
           data-state={state}
           aria-hidden={landed ? true : undefined}
           className={cn(

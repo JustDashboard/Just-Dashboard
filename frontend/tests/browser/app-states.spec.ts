@@ -86,6 +86,58 @@ test("a failed page keeps the shell and can retry its read", async ({ page }) =>
   await expect(page.getByText("Signed in nowhere else.")).toBeVisible()
 })
 
+async function openBrokenEditor(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockShell(page)
+  const content = "# Project notes\n"
+  await page.route("**/api/v1/files/read?**", (route) =>
+    json(route, {
+      path: "/README.md",
+      content,
+      size: content.length,
+      language: "markdown",
+      binary: false,
+      modeOctal: "0644",
+    }),
+  )
+  // An entry the explorer cannot render takes the editor's own Back with it.
+  let directory: string | null = null
+  await page.route("**/api/v1/files/list?**", (route) => {
+    directory = new URL(route.request().url()).searchParams.get("path")
+    return json(route, { entries: [null] })
+  })
+  await page.goto("/files/editor?path=%2FREADME.md")
+  await expect.poll(() => directory).toBe("/")
+  await expect(
+    page.getByRole("heading", { name: "The dashboard couldn’t display this page" }),
+  ).toBeVisible()
+  await expect(page.locator("[data-slot=tab-bar]")).toHaveCount(0)
+}
+
+test("a full-screen editor that throws leaves a phone a way back", async ({ page }) => {
+  await openBrokenEditor(page)
+  const back = page.getByRole("main").getByRole("link", { name: "Overview", exact: true })
+  await expect(back).toBeInViewport()
+  await back.click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test("Try again reads the failed directory again and restores the editor", async ({ page }) => {
+  await openBrokenEditor(page)
+  await page.route("**/api/v1/files/list?**", (route) =>
+    json(route, {
+      path: "/",
+      parent: "/",
+      roots: ["/"],
+      entries: [{ path: "/README.md", name: "README.md", isDir: false, isSymlink: false }],
+    }),
+  )
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.locator('[data-entry-path="/README.md"]')).toBeAttached()
+  await expect(page.getByRole("button", { name: "Back to Files" })).toBeInViewport()
+  await expect(page.locator(".monaco-editor")).toContainText("Project notes", { timeout: 20_000 })
+})
+
 test.describe("a render that throws above the shell", () => {
   test("the dashboard's layout falls to the root error page", async ({ page }) => {
     // `can` reads this as a list from inside the rail, in the layout that
@@ -291,7 +343,7 @@ test.describe("an answer that is not a failure", () => {
     page,
   }) => {
     await mockProject(page)
-    await page.route("**/api/v1/deploy/1", (route) =>
+    await page.route("**/api/v1/deploy/1?log=false", (route) =>
       route.fulfill({
         status: 404,
         contentType: "application/json",
@@ -320,7 +372,7 @@ test.describe("an answer that is not a failure", () => {
   }) => {
     await mockProject(page)
     let paused = true
-    await page.route("**/api/v1/deploy/7", (route) =>
+    await page.route("**/api/v1/deploy/7?log=false", (route) =>
       paused
         ? route.fulfill({
             status: 429,
@@ -353,7 +405,7 @@ test.describe("an answer that is not a failure", () => {
     // When each read of the project was made, and when the last pause was asked for.
     const reads: number[] = []
     let pausedAt = 0
-    await page.route("**/api/v1/deploy/7", (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", (route) => {
       reads.push(Date.now())
       if (!paused) return route.fallback()
       pausedAt = Date.now()
@@ -434,11 +486,17 @@ test.describe("a saved domain's password", () => {
     const signIn = page.getByRole("button", { name: /^Password · .* on api\.example\.test$/ })
     await signIn.click()
     await page.locator("#domain-user-0").fill("team-two")
-    // It was named after what was saved, and the oldest had the password in them.
+    // Older versions named drafts after what was saved. Seed those keys directly:
+    // the current draft includes an environment ID and uses a different suffix.
     const left = await page.evaluate(() => {
-      const name = Object.keys(sessionStorage).find((key) => key.includes("settings.domains%40"))
       const domains = [{ protection: { username: "team", password: "left-over-private-value" } }]
-      if (name) sessionStorage.setItem(name.replace(/%40.*/, "%401f00"), JSON.stringify(domains))
+      for (const scope of ["", ".staging", ".production.12"]) {
+        const key = `deploy.7.settings.domains${scope}@1f00`
+        sessionStorage.setItem(
+          `jd.session.state.entry.${encodeURIComponent(key)}`,
+          JSON.stringify(domains),
+        )
+      }
       return JSON.stringify({ ...sessionStorage })
     })
     expect(left).toContain("left-over-private-value")

@@ -51,7 +51,7 @@ function TabBar({ aside }: { aside: boolean }) {
   const tabs = useMemo(() => phoneTabs(hidden, can), [hidden, can])
   const current = tabFor(tabs, pathname)
   const stop = cn(
-    "relative flex items-center justify-center rounded-full px-[2px] font-semibold whitespace-nowrap text-foreground focus-ring-inset transition-colors select-none active:opacity-60 aria-[current]:text-brand forced-colors:aria-[current]:text-[HighlightText] forced-colors:aria-[current]:forced-color-adjust-none [&>svg]:size-[22px] [&>svg]:shrink-0",
+    "relative flex items-center justify-center rounded-full px-[2px] font-semibold whitespace-nowrap text-foreground focus-ring-inset transition-colors select-none active:opacity-60 aria-[current]:text-brand forced-colors:aria-[current]:text-[HighlightText] forced-colors:aria-[current]:forced-color-adjust-none forced-colors:aria-[current]:[--ring:HighlightText] [&>svg]:size-[22px] [&>svg]:shrink-0",
     short ? "gap-[6px]" : "flex-col gap-[2px]",
   )
   const word = (label: string) => (

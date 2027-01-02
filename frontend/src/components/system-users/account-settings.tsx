@@ -36,24 +36,40 @@ const NO_LOGIN = "/usr/sbin/nologin"
  *
  * They are still three writes, because they are three different things on the
  * host: a change of shell has nothing to do with a memory limit, and a typo in
- * one must not refuse the other. The bar saves each form that holds an edit,
- * in this order, and a form the server turned down stays on it.
+ * one must not refuse the other. A rename waits for the other edits to save
+ * under the current username, so a refused form stays here for another try.
  *
  * A package's account is shown and cannot be changed until its changes are
  * allowed, which is said once at the head of the page.
  */
-export function AccountSettings() {
+export function AccountSettings({ onReveal }: { onReveal: () => void }) {
   const { user } = useAccount()
   return (
-    <SaveBarProvider key={user.username} guard="page">
-      <div data-slot="account-settings" className="settings-column animate-rise pb-(--form-foot)">
-        <FormSections>
-          <ProfileForm />
-          <AgingForm />
-          <LimitsForm />
-        </FormSections>
-      </div>
+    <SaveBarProvider key={user.username} guard="page" onReveal={onReveal}>
+      {(saving) => <AccountForms saving={saving} />}
     </SaveBarProvider>
+  )
+}
+
+function AccountForms({ saving }: { saving: boolean }) {
+  const { user, asked } = useAccount()
+  const profile = useEdits(profileOf(user), asked)
+  // Limits follow the number, even when a rename has to be the last write.
+  // Keep the old number's limits separate until the host confirms the new one.
+  const renumbering = Boolean(profile.edits.uid) || profile.saved.uid !== String(user.uid)
+  return (
+    <fieldset
+      data-slot="account-settings"
+      aria-label="Account settings"
+      className="settings-column animate-rise pb-(--form-foot)"
+      disabled={saving}
+    >
+      <FormSections>
+        <ProfileForm profile={profile} saving={saving} />
+        <AgingForm />
+        <LimitsForm renumbering={renumbering} />
+      </FormSections>
+    </fieldset>
   )
 }
 
@@ -75,10 +91,16 @@ const profileOf = (user: SystemUser) => ({
   primary: user.primaryGroup ?? "",
 })
 
-function ProfileForm() {
+function ProfileForm({
+  profile,
+  saving,
+}: {
+  profile: ReturnType<typeof useEdits<ReturnType<typeof profileOf>>>
+  saving: boolean
+}) {
   const router = useRouter()
-  const { user, asked, path, query, refresh, readOnly } = useAccount()
-  const { edits, draft, changes, set, discard, settle } = useEdits(profileOf(user), asked)
+  const { user, path, query, refresh, readOnly } = useAccount()
+  const { edits, draft, changes, set, discard, settle } = profile
   const [moveHome, setMoveHome] = useState(true)
   const [busy, setBusy] = useState(false)
   const { data: groups } = usePoll(
@@ -126,6 +148,7 @@ function ProfileForm() {
     <SettingForm
       name="Profile"
       onSave={save}
+      saveLast={Boolean(edits.name)}
       dirty={changes > 0}
       changes={changes}
       saving={busy}
@@ -182,7 +205,7 @@ function ProfileForm() {
             <Select
               value={draft.shell}
               onValueChange={(shell) => set({ shell })}
-              disabled={readOnly}
+              disabled={readOnly || saving}
               id="profile-shell"
               className="w-full font-id @max-3xs/profile:h-auto! @max-3xs/profile:min-h-11"
             >
@@ -200,7 +223,7 @@ function ProfileForm() {
             <Select
               value={draft.primary}
               onValueChange={(primary) => set({ primary })}
-              disabled={readOnly || user.protected}
+              disabled={readOnly || user.protected || saving}
               id="profile-primary"
               className="w-full font-id"
             >
@@ -245,6 +268,7 @@ function ProfileForm() {
             hint="Otherwise the old directory stays where it is and the new one starts empty."
             checked={moveHome}
             onCheckedChange={setMoveHome}
+            disabled={readOnly || saving}
           />
         )}
       </SettingSection>
@@ -453,10 +477,11 @@ const limitsOf = (limits: AccountLimits) => ({
 /** What the form is as high as until its limits are read. */
 const UNREAD: AccountLimits = { cpuPercent: 0, memoryBytes: 0, tasks: 0, systemd: true }
 
-function LimitsForm() {
+function LimitsForm({ renumbering }: { renumbering: boolean }) {
   const { path, query, user, readOnly } = useAccount()
   const poll = usePoll((signal) => get<AccountLimits>(`${path}/limits`, undefined, signal), 0, [
     path,
+    user.uid,
   ])
   const limits = poll.data ?? UNREAD
   const { edits, draft, changes, set, discard, settle } = useEdits(limitsOf(limits), poll.asked)
@@ -614,6 +639,9 @@ function LimitsForm() {
       <SettingForm
         name="Limits"
         onSave={save}
+        held={
+          renumbering && changes > 0 ? "Save the account number and limits separately" : undefined
+        }
         dirty={changes > 0}
         changes={changes}
         saving={busy}

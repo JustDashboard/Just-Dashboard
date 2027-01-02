@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
 import { availability, ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { configFiles } from "./fixtures/proxy/engine"
-import { mockConfigViews } from "./fixtures/proxy/config-views"
+import { mockConfigViews, revisionDetail, settingsReport } from "./fixtures/proxy/config-views"
+import { replaceEditorDocument } from "./monaco-document"
 import { unknownHosts } from "./fixtures/proxy/sites-tools"
 import { risen } from "./risen"
 import { choosePageView } from "./page-views"
@@ -254,7 +255,14 @@ for (const width of [390, 1440]) {
     await choosePageView(page, "Files", true)
     const question = page.getByRole("dialog", { name: "Unsaved changes" })
     await expect(question).toContainText("nginx settings")
-    await question.getByRole("button", { name: "Keep editing" }).click()
+    const keep = question.getByRole("button", { name: "Keep editing" })
+    await expect(keep).toBeFocused()
+    for (const chord of ["Control+s", "Meta+s"]) {
+      await page.keyboard.press(chord)
+      await expect(keep).toBeFocused()
+      expect(writes).toEqual([])
+    }
+    await keep.click()
     await expect(page.locator('[data-slot="page-view-menu"]')).toHaveCount(0)
     await expect(value).toHaveValue("64m")
     await expect(page).toHaveURL(/tab=settings/)
@@ -265,6 +273,259 @@ for (const width of [390, 1440]) {
     expect(writes).toEqual([])
   })
 }
+
+test("proxy shortcuts ask before leaving an unsaved nginx setting", async ({ page }) => {
+  const writes = await openPage(page, "/proxy/config?tab=settings")
+  const value = page.getByLabel("client_max_body_size")
+  await value.fill("64m")
+  await expect(page.getByRole("region", { name: "Save changes" })).toContainText("1 unsaved change")
+  const question = page.getByRole("dialog", { name: "Unsaved changes" })
+  const go = async (key: string) => {
+    await page.getByRole("button", { name: "Read again" }).focus()
+    await page.keyboard.press("g")
+    await page.keyboard.press(key)
+    await expect(question).toContainText("nginx settings")
+  }
+  for (const key of ["s", "c", "p"]) {
+    await go(key)
+    await question.getByRole("button", { name: "Keep editing" }).click()
+    await expect(question).toBeHidden()
+    await expect(page).toHaveURL("/proxy/config?tab=settings")
+    await expect(value).toHaveValue("64m")
+  }
+  await go("s")
+  await question.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL("/proxy/sites")
+  expect(writes).toEqual([])
+})
+
+test("Read again preserves nginx edits through failure and reconciles a changed reading", async ({
+  page,
+}) => {
+  const writes = await openPage(page, "/proxy/config?tab=settings")
+  const form = page.getByRole("form", { name: "nginx settings" })
+  const read = form.getByRole("button", { name: "Read again" })
+  const limit = form.getByLabel("client_max_body_size")
+  const timeout = form.getByLabel("keepalive_timeout")
+  const reload = form.getByRole("switch", { name: "Reload nginx after saving" })
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = bar.getByRole("button", { name: /^Save/ })
+  await limit.fill("64m")
+  await reload.click()
+  await expect(form).toContainText("Creates conf.d/jd-http.conf")
+  await expect(bar).toContainText("1 unsaved change")
+
+  let reading = 0
+  const delayed = Promise.withResolvers<void>()
+  await page.route("**/api/v1/proxy/settings/preview", (route) => {
+    if (reading < 3) return route.fallback()
+    const [change] = route.request().postDataJSON().changes
+    return json(route, {
+      edits: [
+        {
+          ...change,
+          file: "/etc/nginx/nginx.conf",
+          line: 15,
+          before: `client_max_body_size ${reading === 3 ? "8m" : "16m"};`,
+          after: `client_max_body_size ${change.value};`,
+        },
+      ],
+    })
+  })
+  await page.route("**/api/v1/proxy/settings", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback()
+    reading++
+    if (reading === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Could not read the nginx settings" } },
+      })
+    }
+    if (reading === 3) await delayed.promise
+    return json(route, {
+      ...settingsReport,
+      settings: settingsReport.settings.map((setting) => {
+        if (setting.name === "keepalive_timeout") return { ...setting, value: "90", line: 42 }
+        if (setting.name !== "client_max_body_size" || reading === 2) return setting
+        return {
+          ...setting,
+          set: true,
+          file: "/etc/nginx/nginx.conf",
+          line: 15,
+          value: reading === 3 ? "8m" : "16m",
+        }
+      }),
+    })
+  })
+
+  await read.click()
+  await expect(form).toContainText("Showing the last successful reading")
+  await expect(form).not.toContainText("Creates conf.d/jd-http.conf")
+  await expect(limit).toHaveValue("64m")
+  await expect(timeout).toHaveValue("65")
+  await expect(reload).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  await choosePageView(page, "Files", true)
+  await page
+    .getByRole("dialog", { name: "Unsaved changes" })
+    .getByRole("button", { name: "Keep editing" })
+    .click()
+  await read.click()
+  await expect(timeout).toHaveValue("90")
+  await expect(form.getByRole("button", { name: "Open nginx.conf at line 42" })).toBeVisible()
+  await expect(limit).toHaveValue("64m")
+  await expect(reload).not.toBeChecked()
+  await expect(save).toBeEnabled()
+  await expect(bar).toContainText("1 unsaved change")
+
+  try {
+    await read.click()
+    await expect(bar).toContainText("Reading nginx settings before saving")
+    await expect(save).toBeDisabled()
+    await page.keyboard.press("Control+s")
+    expect(writes).toEqual([])
+  } finally {
+    delayed.resolve()
+  }
+  await expect(form).toContainText("client_max_body_size changed on the server")
+  await expect(form).toContainText("The latest reading shows 8m")
+  await expect(form).toContainText("Changes nginx.conf, line 15")
+  await expect(form).not.toContainText("Creates conf.d/jd-http.conf")
+  await expect(limit).toHaveValue("64m")
+  await expect(save).toBeDisabled()
+  await page.keyboard.press("Meta+s")
+  await form.getByRole("button", { name: "Keep my draft" }).click()
+  await expect(save).toBeEnabled()
+  await expect(limit).toHaveValue("64m")
+  await read.click()
+  await expect(form).toContainText("The latest reading shows 16m")
+  await form.getByRole("button", { name: "Use current value" }).click()
+  await expect(limit).toHaveValue("16m")
+  await expect(bar).toHaveCount(0)
+  expect(writes).toEqual([])
+})
+
+test("the header reads nginx settings again and an unchanged answer releases Save", async ({
+  page,
+}) => {
+  const writes = await openPage(page, "/proxy/config?tab=settings")
+  const timeout = page.getByLabel("keepalive_timeout")
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = bar.getByRole("button", { name: /^Save/ })
+  await timeout.fill("90")
+  await expect(save).toBeEnabled()
+  const delayed = Promise.withResolvers<void>()
+  await page.route("**/api/v1/proxy/settings", async (route) => {
+    if (route.request().method() === "GET") await delayed.promise
+    return route.fallback()
+  })
+  try {
+    await page.getByRole("button", { name: "More configuration actions" }).click()
+    await page.getByRole("menuitem", { name: "Read again" }).click()
+    await expect(bar).toContainText("Reading nginx settings before saving")
+    await expect(save).toBeDisabled()
+    await page.keyboard.press("Control+s")
+  } finally {
+    delayed.resolve()
+  }
+  await expect(save).toBeEnabled()
+  await expect(timeout).toHaveValue("90")
+  await expect(bar).toContainText("1 unsaved change")
+  expect(writes).toEqual([])
+})
+
+test("saving and restoring a raw file reconcile edits to its nginx settings", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  const writes = await mockConfigViews(page)
+  const path = "/etc/nginx/nginx.conf"
+  const file = (value: string) => `http { keepalive_timeout ${value}; }`
+  let current = "65"
+  const delayed = Promise.withResolvers<void>()
+  await page.route("**/api/v1/proxy/settings", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback()
+    if (current === "75") await delayed.promise
+    return json(route, {
+      ...settingsReport,
+      settings: settingsReport.settings.map((setting) =>
+        setting.name === "keepalive_timeout" ? { ...setting, value: current, line: 1 } : setting,
+      ),
+    })
+  })
+  await page.route("**/api/v1/proxy/config?**", (route) =>
+    json(route, { content: file(current), revision: current }),
+  )
+  const saves: unknown[] = []
+  await page.route("**/api/v1/proxy/config", (route) => {
+    saves.push(route.request().postDataJSON())
+    current = "75"
+    return json(route, { revision: current })
+  })
+  const detail = revisionDetail(1)
+  const revision = { ...detail.revision, path }
+  await page.route("**/api/v1/proxy/history?**", (route) =>
+    json(route, { path, revisions: [revision], current: detail.current }),
+  )
+  await page.route("**/api/v1/proxy/history/1", (route) =>
+    json(route, { ...detail, revision, content: file("65"), currentContent: file(current) }),
+  )
+  await page.route("**/api/v1/proxy/history/1/restore", (route) => {
+    current = "65"
+    return route.fallback()
+  })
+
+  await page.goto("/proxy/config?tab=settings")
+  const form = page.getByRole("form", { name: "nginx settings" })
+  const timeout = form.getByLabel("keepalive_timeout")
+  const source = form.getByRole("button", { name: "Open nginx.conf at line 1" })
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = bar.getByRole("button", { name: /^Save/ })
+  const editor = page.getByRole("dialog", { name: /^nginx\.conf/ })
+  const close = editor.getByRole("button", { name: "Close", exact: true })
+  await timeout.fill("90")
+  await expect(save).toBeEnabled()
+  await source.click()
+  const lines = editor.locator(".monaco-editor .view-lines")
+  await expect(lines).toContainText(file("65"), { timeout: 20_000 })
+  await replaceEditorDocument(lines, file("75"))
+  const saveOnly = editor.getByRole("button", { name: "Save only" })
+  try {
+    await saveOnly.click()
+    await expect(editor.getByRole("button", { name: "Back to editing" })).toBeVisible()
+    await saveOnly.click()
+    await expect(editor.getByText("unsaved", { exact: true })).toHaveCount(0)
+    await close.click()
+    await expect(bar).toContainText("Reading nginx settings before saving")
+    await expect(save).toBeDisabled()
+    await page.keyboard.press("Control+s")
+    expect(saves).toEqual([
+      { kind: "nginx", path, content: file("75"), expectedRevision: "65", reload: false },
+    ])
+  } finally {
+    delayed.resolve()
+  }
+  await expect(form).toContainText("The latest reading shows 75")
+  await expect(timeout).toHaveValue("90")
+  await expect(save).toBeDisabled()
+  await page.keyboard.press("Meta+s")
+  await form.getByRole("button", { name: "Keep my draft" }).click()
+  await expect(save).toBeEnabled()
+
+  await source.click()
+  await editor.getByRole("tab", { name: "History" }).click()
+  await editor.getByRole("button", { name: "Restore" }).click()
+  const confirm = page.getByRole("dialog", { name: "Restore nginx.conf?" })
+  await confirm.getByRole("button", { name: "Restore only" }).click()
+  await expect(confirm).toHaveCount(0)
+  await close.click()
+  await expect(form).toContainText("The latest reading shows 65")
+  await expect(timeout).toHaveValue("90")
+  await expect(save).toBeDisabled()
+  await form.getByRole("button", { name: "Use current value" }).click()
+  await expect(timeout).toHaveValue("65")
+  await expect(bar).toHaveCount(0)
+  expect(writes).toEqual([{ path: "/proxy/history/1/restore", body: { reload: false } }])
+})
 
 test("settings are one column: an edit shows its line, and the one save bar writes it", async ({
   page,
@@ -306,14 +567,23 @@ test("settings are one column: an edit shows its line, and the one save bar writ
 })
 
 test("a setting emptied cannot be saved, and discard puts it back", async ({ page }) => {
-  await openPage(page, "/proxy/config?tab=settings")
+  const writes = await openPage(page, "/proxy/config?tab=settings")
   const field = page.getByLabel("keepalive_timeout")
   await field.fill("")
   await expect(page.getByText("Give it a value; nginx's default is 75s.")).toBeVisible()
   const bar = page.getByRole("region", { name: "Save changes" })
   await expect(bar.getByRole("button", { name: /^Save/ })).toBeDisabled()
+  await field.press("Enter")
   await bar.getByRole("button", { name: "Discard" }).click()
   await expect(field).toHaveValue("65")
+  expect(writes).toEqual([])
+
+  await field.fill("90")
+  await expect(bar.getByRole("button", { name: /^Save/ })).toBeEnabled()
+  await field.press("Enter")
+  await expect
+    .poll(() => writes.map((write) => write.body))
+    .toEqual([{ changes: [{ name: "keepalive_timeout", value: "90" }], reload: true }])
 })
 
 test("lint findings open the editor at their line", async ({ page }) => {

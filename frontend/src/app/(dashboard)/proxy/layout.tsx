@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { get } from "@/lib/api"
+import { holdNavigation } from "@/lib/link-guard"
 import type { Certificate, Listener, StreamStatus, VHost } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
@@ -30,7 +31,8 @@ import { useConfigTest } from "@/components/proxy/test-result"
 export default function ProxyLayout({ children }: { children: React.ReactNode }) {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const status = useProxyStatusRead(60_000)
+  // The forms beneath this layout must stay mounted until a save has answered.
+  const status = useProxyStatusRead(60_000, true, "layout")
   const vhosts = usePoll(
     (signal) => reading(get<VHost[]>("/proxy/vhosts", undefined, signal)),
     30_000,
@@ -96,7 +98,9 @@ function useProxyShortcuts({
   onRefresh: () => void
 }) {
   const router = useRouter()
-  const go = (href: string) => () => router.push(href)
+  const go = (href: string) => () => {
+    if (!holdNavigation(href)) router.push(href)
+  }
   useShortcuts({
     t: onTest && (() => onTest()),
     "Shift+R": () => onRefresh(),

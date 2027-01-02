@@ -161,8 +161,17 @@ If it has saved you an evening, you can buy me a coffee. It is entirely optional
 
 ## Sponsors and investors
 
-*None yet, so this space is open.* To sponsor or invest in the project, write to
-[ionmoisei755@gmail.com](mailto:ionmoisei755@gmail.com). Sponsors are listed here with a logo and a link.
+<a href="https://discover.vultr.com/open-source-credits">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/vultr-dark.svg">
+    <img src="docs/readme/vultr.svg" width="152" alt="Vultr Open Source Credits program">
+  </picture>
+</a>
+
+Vultr provides cloud credits for release testing. You host Just Dashboard on your own server.
+
+[Sponsor development](https://github.com/sponsors/Wayy01) on GitHub or email
+[ionmoisei755@gmail.com](mailto:ionmoisei755@gmail.com) about sponsorship or investment.
 
 ## Licence
 

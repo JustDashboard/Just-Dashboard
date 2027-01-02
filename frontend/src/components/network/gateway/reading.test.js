@@ -1,14 +1,62 @@
 import { expect, test } from "bun:test"
 import {
+  checkGatewayEntry,
   forwardRequest,
   forwardTitle,
+  gatewayReview,
   hostPort,
+  natRequest,
   ownerOf,
   sourcesWord,
   splitList,
   targetProduct,
   translationEffect,
 } from "./reading"
+
+test("only the current gateway check can show impacts or permit saving", () => {
+  const request = { body: "first draft", attempt: 0 }
+  const preview = { valid: true, impacts: [], flows: [] }
+  const answer = { request, preview }
+  expect(gatewayReview(request, answer)).toEqual({ pending: false, canSave: true, preview })
+  expect(gatewayReview(undefined, answer)).toEqual({ pending: false, canSave: false })
+  expect(gatewayReview(request)).toEqual({ pending: true, canSave: false })
+  // Changing the draft, restoring it and trying again all start new checks.
+  for (const next of [{ ...request, body: "edited" }, { ...request }, { ...request, attempt: 1 }]) {
+    expect(gatewayReview(next, answer)).toEqual({ pending: true, canSave: false })
+    expect(gatewayReview(next, { request, error: new Error("old error") })).toEqual({
+      pending: true,
+      canSave: false,
+    })
+  }
+})
+
+test("a gateway preview must succeed and the host must accept the translation", () => {
+  const request = { body: "draft", attempt: 0 }
+  const preview = { valid: true, impacts: [], flows: [] }
+  const failed = new Error("Preview unavailable")
+  expect(gatewayReview(request, { request, error: failed })).toEqual({
+    pending: false,
+    canSave: false,
+    error: failed,
+  })
+  for (const result of [
+    undefined,
+    {},
+    { valid: true },
+    { ...preview, valid: false },
+    { ...preview, error: "Bad port" },
+  ]) {
+    const review = gatewayReview(request, { request, preview: result })
+    expect(review.canSave).toBe(false)
+    expect(review.error).toBeInstanceOf(Error)
+  }
+  const impacts = [{ severity: "warning", kind: "listener", message: "A listener would move." }]
+  const review = () => gatewayReview(request, { request, preview: { ...preview, impacts } })
+  expect(review().canSave).toBe(true)
+  impacts.push({ severity: "refused", kind: "collision", message: "Port already forwarded." })
+  expect(review().canSave).toBe(false)
+  expect(review().preview.impacts).toEqual(impacts)
+})
 
 const forward = (fields) => ({
   id: 1,
@@ -26,6 +74,22 @@ const forward = (fields) => ({
   bytes: 0,
   createdAt: "",
   ...fields,
+})
+
+test("the entry that was reviewed can gain traffic and evidence but cannot change targets", () => {
+  const opened = forward({})
+  const refreshed = forward({ packets: 70, check: { current: true } })
+  expect(() => checkGatewayEntry(opened, refreshed, forwardRequest)).not.toThrow()
+  for (const change of [
+    { id: 2 },
+    { target: "10.0.4.7" },
+    { enabled: false },
+    { sources: ["::1"] },
+  ])
+    expect(() => checkGatewayEntry(opened, forward(change), forwardRequest)).toThrow("Reopen")
+  const nat = { id: 2, name: "LAN", source: "10.0.4.0/24", enabled: true, interface: "eth0" }
+  expect(() => checkGatewayEntry(nat, { ...nat, destinations: [] }, natRequest)).not.toThrow()
+  expect(() => checkGatewayEntry(nat, { ...nat, interface: "eth1" }, natRequest)).toThrow("Reopen")
 })
 
 test("a forward is named by its public port and its target", () => {

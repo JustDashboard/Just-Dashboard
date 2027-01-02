@@ -2,7 +2,6 @@ package netsec
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -184,17 +183,15 @@ const legacyDropIn = "99-just-dashboard.conf"
 var sshdDump = func(ctx context.Context, bin string, args ...string) (string, string, bool) {
 	runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	var stdout, stderr bytes.Buffer
-	cmd := hostexec.CommandOnHost(runCtx, bin, append([]string{"-T"}, args...)...)
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
+	stdout, stderr, err := hostexec.Read{Name: bin, Args: append([]string{"-T"}, args...)}.Run(runCtx)
+	if err != nil {
+		msg := strings.TrimSpace(stderr)
 		if msg == "" {
 			msg = err.Error()
 		}
 		return "", msg, false
 	}
-	return stdout.String(), "", true
+	return stdout, "", true
 }
 
 // privsepRe is the one refusal of `sshd -T` and `sshd -t` that is about the
@@ -214,7 +211,12 @@ var ensurePrivsep = func(ctx context.Context, msg string) bool {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return hostexec.CommandOnHost(runCtx, "mkdir", "-p", "-m", "0755", m[1]).Run() == nil
+	if err := hostexec.CommandOnHost(runCtx, "mkdir", "-p", "-m", "0755", m[1]).Run(); err != nil {
+		return false
+	}
+	// sshd -T's refusal was a completed answer, but it predates the repair.
+	hostexec.ForgetReads()
+	return true
 }
 
 // SSHDStatus reads the effective configuration: what every caller that needs
@@ -230,6 +232,18 @@ func (s *Service) SSHDView(ctx context.Context) *SSHDConfig {
 	return readSSHD(ctx, sshdHost, true)
 }
 
+// aheadOfSSHD begins what readSSHD asks one after another.
+func aheadOfSSHD(ctx context.Context, bin string, view bool) {
+	questions := []hostexec.Read{{Name: "systemctl", Args: []string{"is-active", socketUnits[0]}}}
+	if view {
+		questions = append(questions, systemctlShowRead(sshServiceUnits, sshServiceProps))
+		if bin != "" {
+			questions = append(questions, hostexec.Question(bin, "-V"))
+		}
+	}
+	hostexec.Ahead(ctx, questions...)
+}
+
 func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
 	cfg := &SSHDConfig{Settings: []SSHSetting{}, Ports: []string{}, KeyedAccounts: []KeyedAccount{}, KeySources: SSHKeySources{Files: []string{}}}
 	bin, ok := sshdBinary()
@@ -242,6 +256,9 @@ func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
 	}
 	cfg.Available = true
 
+	if h.root == "" {
+		aheadOfSSHD(ctx, bin, view)
+	}
 	var values map[string][]string
 	var refused string
 	if ok {
@@ -291,6 +308,20 @@ func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
 		cfg.Ports = cfg.Socket.Ports
 	}
 	fromDump := strings.HasSuffix(cfg.Source, " -T")
+	// `sshd -T` reads the files without every check `-t` makes (a host key it
+	// cannot load, a bad Match): the page asks the stricter one too, which
+	// loads every key and so has the rest of this reading to do it in.
+	var stricter chan string
+	if view && cfg.Invalid == "" && ok && fromDump {
+		stricter = make(chan string, 1)
+		go func() {
+			valid, msg := sshdTest(ctx)
+			if valid || privsepRe.MatchString(msg) {
+				msg = ""
+			}
+			stricter <- clipText(msg, 600)
+		}()
+	}
 	for _, def := range sshDirectives {
 		key, present := def.readKey(values)
 		if fromDump && !present && !def.unprintedWhenUnset() {
@@ -344,12 +375,8 @@ func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
 		cfg.Service = readSSHService(ctx)
 		cfg.Version = sshdVersion(ctx, bin)
 		cfg.HostKeys = readHostKeys(values["hostkey"], h.path)
-		if cfg.Invalid == "" && ok && fromDump {
-			// `sshd -T` reads the files without every check `-t` makes (a
-			// host key it cannot load, a bad Match): ask the stricter one.
-			if valid, msg := sshdTest(ctx); !valid && !privsepRe.MatchString(msg) {
-				cfg.Invalid = clipText(msg, 600)
-			}
+		if stricter != nil {
+			cfg.Invalid = <-stricter
 		}
 	}
 	return cfg
@@ -486,8 +513,8 @@ func sshdVersion(ctx context.Context, bin string) string {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, _ := hostexec.CommandOnHost(runCtx, bin, "-V").CombinedOutput()
-	return parseSSHDVersion(string(out))
+	out, _ := hostexec.CombinedOnHost(runCtx, bin, "-V")
+	return parseSSHDVersion(out)
 }
 
 func parseSSHDVersion(out string) string {

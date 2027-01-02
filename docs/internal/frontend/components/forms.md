@@ -354,11 +354,19 @@ from, the port it answers on) and, at its far end, at most one `settingStatus`: 
 *Unsaved changes* or *Saved · not live yet*. A form draws no Save of its own. The page has one Save
 (`components/settings/save-bar.tsx`): `SettingsPage` mounts a `SaveBarProvider`, every `SettingForm`
 puts itself on it with its dirty state, its count and its `onSave` (which resolves true when the
-write went through), and while any form holds an edit a bar floats at the foot of the content area. It is
-the one thing on a settings page that floats, so it is glass (§2), and it slides in from the foot (§11). It counts the edits across the page,
-names the parts they are in and when they apply, and carries Discard and Save; ⌘S (Ctrl+S) and
-Enter in a field are the same Save. Save writes each dirty form in page order, one after another,
-because two forms on one page write the same configuration: `useConfiguration.save` sends the
+write went through), and while any form holds an edit a bar floats at the foot of the content area.
+It slides in from the foot (§11) on glass (§2), solid when the phone tabs are present. It counts
+the edits across the page, names the parts they are in and when they apply, and carries Discard
+and Save. ⌘S (Ctrl+S) and Enter in a field are the same Save. The shortcut leaves handled keys
+alone and waits while a dialog, menu or listbox owns the keyboard, including the question about
+leaving a draft.
+Save normally writes dirty forms one at a time in page order. Set `saveLast` on a form whose
+write leaves the page, as Profile does for a system account rename. It waits for every other
+edited form to succeed so a refusal leaves both drafts available for retry.
+Where a later write depends on the fields staying fixed, `SaveBarProvider` accepts a
+function as its child. It receives `saving` for the whole sequence, so System users can
+disable its settings fieldset from the first write through the rename.
+For forms that share a configuration, `useConfiguration.save` sends the
 revision the last write handed back and fills what a form does not own from that copy, and a form
 that owns only a field of a part (Build's release tasks are a field of `build`) passes a function
 of the latest copy. A refused form keeps its edits and says why under the field, and the bar stays
@@ -375,9 +383,13 @@ from the form (`components/settings/save-bar-fault.ts`): the first control with 
 `Field`'s `error` sets, or with `data-fault`. Use `data-fault` for a problem no control is drawn with:
 `true` keeps the control's own name, and words name something that has none (*Rule 2*, *Password for
 api.example.com*). A `<details>` it is folded in opens first. A form that sets `invalid` marks what is
-wrong in one of those two ways, or the bar can only name the form.
-`SettingForm`'s `held` is that note for a Save held while no field is wrong: a backup job's edit holds
-it while "changed while you were editing" is up, since the save could only be refused again. A column beside a rail asks for the bar `inline`, at the foot of that column. A proxy
+wrong in one of those two ways, or the bar can only name the form. When a view stays mounted
+and its bar remains visible in other views, give `SaveBarProvider` an `onReveal` callback.
+It opens the owning view before the bar looks for the field, as in System users and DNS.
+`SettingForm`'s `held` explains why Save is disabled when the fields are valid, as when a
+backup job changed during editing. If `canEdit` becomes false, a dirty form with a `held`
+reason stays registered for Discard and the leave guard. Clear the reason when editing resumes.
+A column beside a rail asks for the bar `inline`, at the foot of that column. A proxy
 site's form keeps a bar of its own, since it is one draft with two saves. A clean page has nothing to save and no button:
 re-checking an untouched Source means saving an edit to it. The game server's settings take the
 same bar, and hold its Save while a value is outside its declared range; so does Account → Workspace,

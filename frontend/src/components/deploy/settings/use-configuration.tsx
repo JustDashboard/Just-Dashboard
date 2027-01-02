@@ -262,8 +262,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * the saved value again.
  */
 export function useSettingDraft<T>(key: string, read: T, from: object | undefined) {
-  // Staging starts as a copy of production and is edited beside it: each has a draft of its own.
-  const section = `${key}${useDraftScope()}`
+  // Staging can be removed and created again. The draft and any save still
+  // outstanding belong to the environment id, even when the name is reused.
+  const scope = useDraftScope()
+  const section = `${key}${scope}`
   // In memory and not in the form: a save goes on where the page is left, and the page may be
   // open again when it is answered.
   const [out] = useMemoryState<Out<T> | null>(`${section}.out`, null)
@@ -275,7 +277,14 @@ export function useSettingDraft<T>(key: string, read: T, from: object | undefine
   // The versions before this one named a draft after what was saved, and nothing reads that any
   // longer. A tab left open across the upgrade would hold it until it is closed, and one from
   // longer ago may have a password in it.
-  useEffect(() => forgetSessionState(`${section}@`, stored), [section, stored])
+  useEffect(() => {
+    forgetSessionState(`${section}@`, stored)
+    if (scope) {
+      // Older drafts without an environment id cannot be safely reassigned.
+      forgetSessionState(`${key}@`)
+      forgetSessionState(`${key}.staging@`)
+    }
+  }, [key, scope, section, stored])
   // Whether this stands on what was asked for after the last save nobody heard of. What was read
   // before that cannot say whether it was stored, nor can the answer to another.
   const unheard = workingState.memory.read(`${section}.unheard`) as number | undefined

@@ -10,11 +10,16 @@ Inline file edits keep each draft and its opened content/revision in memory per 
 Selecting another file or preview, History, Blame, Close and dashboard navigation preserve them;
 the workspace's unsaved-file count reopens a held draft. Contents never reach browser storage or the
 URL. Save uses the Files revision precondition, retains the draft on `409 content_conflict`, and
-offers **Review current file** or confirmed discard/reload. A successful save or confirmed discard
-clears that file's held draft. The unload guard remains active while any repository has a draft,
-including previews closed or left on another page; signing out clears the memory store and guard.
+offers **Review current file** or confirmed discard/reload. A reopened editor shares any pending
+write for that path. Success clears only the submitted contents and gives any newer edits the
+returned revision. Review and confirmed discard apply only to the draft that requested the read.
+A later edit, a different preview or sign-out cancels the read. The unload guard remains active
+while any repository has a draft, including previews closed or left on another page. Signing out
+clears the memory store and guard.
 A reload or closed tab still loses those in-memory drafts after the browser's confirmation.
-`git-features.spec.ts` checks preserved drafts, stale revisions, storage exclusion and unload cleanup.
+`git-features.spec.ts` checks preserved drafts, delayed reads and saves, stale revisions, storage
+exclusion and unload cleanup. `file-drafts.test.js` covers late responses after edits, undo and
+replacement drafts.
 
 `internal/gitx` discovers repositories at most five levels below `JD_GIT_ROOTS`, skips generated and
 hidden trees, and stops descending once it finds `.git` — a `.git` *file* counts as much as a directory,
@@ -40,31 +45,48 @@ shares are rounded down so they never add up past the whole. The answer is cache
 the HEAD it was measured at, so the minute's poll re-reads it only after HEAD moves. `Resolve` cleans and
 symlink-resolves every repository path, checks the configured roots, and verifies either a normal `.git`
 directory or worktree file; `ResolveDir` is the containment half alone, for a clone's parent or an
-`init` target that is not a repository yet. Remote URLs are scrubbed before they are returned because
-credentials embedded in HTTPS remotes must not reach the list page.
+`init` target that is not a repository yet. Checkout summaries, remotes and submodules mask URL
+userinfo and omit query strings and fragments. Git command displays and transport diagnostics
+apply the same rule to URLs, including failures that echo the remote. Destination checks still
+read Git's original addresses.
 
-Summary reads combine the abbreviated HEAD with commit metadata in one `log` call and use
-`for-each-ref`'s upstream tracking counts for divergence. A normal attached summary needs five Git
-commands, with fresh status on every request. Empty repositories, detached HEAD and gone upstreams
-retain their previous meanings; a failed metadata read can still recover HEAD with `rev-parse`.
+A summary is one `git status --porcelain=v2 --branch -z`, fresh on every request, which answers the
+branch, the commit's id, the upstream with its divergence and the changed files together
+(`gitx/state.go`). The commit's subject, author and date are kept by its id and the remote by the
+modification time, size and inode of the checkout's configuration files, each for a minute at most, so a
+first summary is three Git processes and a poll of an unchanged checkout is one. The checkout page
+reads the committer identity and push settings together with one fresh `git config`. An ordinary poll
+there takes two processes with or without a remote. When a named remote has URL rewrite rules to
+consider, `git remote get-url --push --all` resolves their precedence and all the effective addresses.
+The cached, masked fetch address cannot answer that question. A stash reflog or reftable adds
+`git stash list`, and a paused operation other than bisect adds a lookup of its incoming commit.
+If Git cannot read the index or finish scanning the working tree in time, the summary reads the branch and
+commit directly and asks `for-each-ref` for that branch's upstream, whether it is gone and the ahead
+and behind counts. `gitx.StatusContext` reserves three seconds of the caller's deadline for those reads,
+or half the remaining time when it is under six seconds. `Origins` reads the remotes alone,
+for matching checkouts to a GitHub repository (`/git/pull-requests`, a project's link to the Git page):
+no status, and no process while no configuration has changed. `Toplevel` starts git only where the folder
+or one above it holds a `.git`.
 
 The read surface reports repository summary/status, commit history, local and remote branches, tags,
 stashes, remotes, one commit's detail, a two-branch comparison, diffs, and a bounded topological graph
-whose lane layout spans branches and tags. Status is read from `git status --porcelain=v1 -z`: the
+whose lane layout spans branches and tags. Status is read with `-z`: the
 NUL-separated form is the one whose paths are literal, and without it a file named `café.txt` arrived
 quoted and octal-escaped, which the page showed verbatim and then could not stage. A file changed on both
 sides — staged, then edited again — is one entry with both `staged` and `unstaged` set, and the two
 change lists draw it once each with the letter for that side; the unmerged codes that carry no `U` (`AA`,
 `DD`) are read as conflicts rather than as additions ready to commit. The summary names the branch
-through `symbolic-ref`, so a fresh `git init` reads as `main` with no commits rather than as no branch,
+before its first commit, so a fresh `git init` reads as `main` with no commits rather than as no branch,
 and carries the upstream, whether it is gone, and the staged/untracked/conflict breakdown. Status also
 reports the committer identity git resolves here and any merge, rebase, revert, cherry-pick or bisect
 in progress, including operations started by the workspace. History takes a limit and a skip for paging, a literal case-insensitive search
 over messages (`--grep` inside one argument, so a dashed term is a term), an author filter, and a single
 path followed across renames. `Show` reads one commit's record, body and changed files (status letters
 and line counts from two NUL-separated `diff-tree` reads against the first parent, or the empty tree
-for a root commit); `Compare` counts what `head` has that `base` lacks and the merge-base diffstat. A
-commit's diff is its first-parent diff with no header, for a merge as much as for an ordinary commit,
+for a root commit); `Compare` counts what `head` has that `base` lacks and the merge-base diffstat.
+For a tracking name longer than 255 bytes, it validates the remote and branch separately and
+resolves the exact ref under `refs/remotes/`. A commit's diff is its first-parent diff with
+no header, for a merge as much as for an ordinary commit,
 and is truncated at a line boundary. A diff of an untracked path shows it as the addition it will be:
 `git diff` has nothing to say about a file with no earlier version, so `Diff` lists the path with
 `ls-files --others` (a directory becomes the files in it) and runs `diff --no-index` against `/dev/null`
@@ -81,11 +103,20 @@ so no operation can open an interactive editor. Local rebase instead uses the se
 Refs reject leading dashes, traversal-like
 `..`, invalid characters, and `.lock` suffixes (`~` and `^` are allowed, for `HEAD~1`); a working-tree
 path is judged by segment, so `v1..v2.diff` is an ordinary file, and rejects absolute, traversing and
-option-shaped values behind an explicit `--`. A stash is addressed by integer index and the `stash@{N}`
-form is built server-side, because the braces are exactly what the ref validator refuses. Git counts
-stashes from the newest, so a stash made meanwhile moves every index: the page finds the index by the
-stash's `sha` as it sends the verb, and sends nothing for one that is gone (`git/stash-place.ts`). Remote URLs
-accept `https://`, `http://`, `ssh://`, `git://` and the scp-like `user@host:path` and nothing that could be
+option-shaped values behind an explicit `--`.
+
+A stash keeps its integer index in the API and the server builds `stash@{N}`. Git counts
+from the newest, so the page looks up the current index by SHA before both the preview
+and each action. `GET /git/stash/diff` and `POST /git/stash/apply`, `/git/stash/pop`
+and `/git/stash/drop` take an optional `sha` query parameter with the full object ID.
+When present the server checks that ID at the given position (zero for the latest stash)
+and refuses a moved or missing entry with `409 stash_changed`. Show and Apply then use
+the object ID. A checked Pop applies first and checks the position again before Drop.
+If that check fails it reports that the work was applied and leaves the list alone.
+Drop itself still needs Git's numbered reflog entry. A terminal can move it between the
+last check and the command. Calls without `sha` retain the original index semantics.
+
+Remote URLs accept `https://`, `http://`, `ssh://`, `git://` and the scp-like `user@host:path` and nothing that could be
 a local path or an option. A clone also restricts Git's transport list to these protocols.
 A clone's directory name is one path segment that is neither hidden nor
 option-shaped. Pull is fast-forward-only and preserves a configured upstream, including one that is
@@ -123,6 +154,20 @@ defaults to Git's merged-only mode; stash includes untracked files; discard rest
 deletes an untracked one (`clean -fd`); a hard reset may also clean untracked files; an identity is
 written into the repository's own config; a clone lands only in a new directory under a root, as the
 root's owner, and `init` starts an existing directory on `main`.
+
+`GET /git/status` returns an opaque `checkoutVersion` covering the resolved checkout, operation,
+push destination and the same porcelain v2 reading that supplied the branch, full HEAD and literal
+file paths. The operation includes its marker and the incoming commit where present, so a second
+merge at the same HEAD with the same conflicts still has to be reviewed. The separate `pushVersion`
+covers the destination, including every effective push URL, so Commit & push can compare it across
+its own commit. A plain push follows `branch.<name>.pushRemote` and `remote.pushDefault` before the
+branch's remote. To publish a missing or gone upstream, Push names the branch's remote explicitly
+and falls back to `origin`. No additional URL goes into the response or a command argument. Stage, Unstage,
+`/patch/stage`, Push, Stash, stash Apply and Pop, and operation Continue and Abort accept
+the optional `expectedCheckout` query parameter. They compare it with a new status inside
+the dashboard's mutation lock and refuse a mismatch with `409 checkout_changed`. Without it
+they keep their previous behavior. Porcelain includes the index object IDs, but two unstaged edits
+can still have identical status records. These checks cannot lock out a terminal.
 
 **Match origin** makes a checkout look like a fresh copy of its remote in one confirmed step, for the
 server whose list has grown to hundreds of finished branches. The page fetches with prune, then reads
@@ -210,6 +255,12 @@ the job list. `Store.RecentRuns` looks up at most 14 runs per current job in one
 reader pool, newest first by start time and then ID. The response groups run IDs, times, states
 and byte counts by job ID. A job without history has no entry. Logs, manifests, paths and restore
 evidence stay on the existing detail routes.
+
+`GET /backups/{id}/runs` answers a job's runs with each one's log. The job's page polls it every five
+seconds and shows one log, so it asks with `?log=false`, which leaves the field out of every run
+(`Store.RunsWithoutLogs`), and reads the open run's from `GET /backups/runs/{runID}/log` (read), which
+answers `{"log": …}`. The log is empty until the run ends and can gain notes afterwards. A missing run
+returns 404. An unexpected storage failure goes through `httpx.Internal` so SQL diagnostics stay off the wire.
 
 The job frontend selects runs through `?run=` and remembers archive selection per run. Shift ranges
 and keyboard selection operate on the rendered entries; review and restore still use the route
@@ -851,7 +902,13 @@ deleting, disabling, locking, removing a password or the last key, changing the 
 removing or replacing a sudo rule, a home changed without its files, a rename outside AllowUsers, a main group
 that carried a rule, or password rules that have already run out is refused with `409 last_way_in` when it
 would leave none. Each judgement and its write happen under the service's lock, so two changes cannot each
-pass on the strength of the other's account. A host with no way in has
+pass on the strength of the other's account. At the exact password-inactivity boundary, newer
+`pam_unix` versions refuse login and older versions allow one final day. The guard checks both
+possibilities. An account on that day cannot be relied on as the replacement administrator, and it
+may itself be the last usable administrator. Account settings retain long finite password limits,
+including 10,000 days. An unset limit and the shadow sentinel `99999` display as never.
+A change to maximum age or inactivity is judged today
+and tomorrow, including whether each replacement account will still be usable then. A host with no way in has
 nothing left to lose and is not stopped from mending itself. The dashboard's own terminal is not counted: it
 stops working the day the stack does, and that is the day somebody needs SSH.
 

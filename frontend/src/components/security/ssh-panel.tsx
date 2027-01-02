@@ -9,7 +9,8 @@ import { EMPTY_FILTER, filterEquals } from "@/lib/log/filter"
 import { lensFor, type LensReading } from "@/lib/log/lenses"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
-import type { Job, LoginSession, NetworkConfirmationView, SSHDConfig } from "@/lib/types"
+import type { LoginSession, NetworkConfirmationView, SSHDConfig } from "@/lib/types"
+import { useJobs } from "@/hooks/use-jobs"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useDetailTab } from "@/components/detail-page"
@@ -236,9 +237,7 @@ function SSHBody({
   )
   const recoverable = recovery.data?.available === true
   const console_ = useJobConsole()
-  const jobs = usePoll<Job[]>((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
-    key: "/jobs",
-  })
+  const jobs = useJobs()
   const authLog = useHostLog(AUTH_LOG)
   const readings = useLensReadings(authLog.data?.id ?? "", AUTH_LENS, {
     forcedLens: "auth",

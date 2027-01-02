@@ -27,8 +27,8 @@ const SPARE = 60
 
 type Can = (capability: Capability) => boolean
 
-/** The reads listed for the page at `href`, with the link's own names in their places. */
-export function readsOf(href: string, can: Can): string[] {
+/** The page's reads, omitting work reserved for an actual visit when only its link was touched. */
+export function readsOf(href: string, can: Can, forWhat: "page" | "link" = "page"): string[] {
   const path = href.split(/[?#]/, 1)[0].replace(/(.)\/$/, "$1")
   const parts = path.split("/")
   for (const [page, reads] of READS) {
@@ -42,9 +42,15 @@ export function readsOf(href: string, can: Can): string[] {
       return part === ":id" ? /^\d+$/.test(parts[i]) : parts[i] !== ""
     })
     if (!fits) continue
+    // Staging needs the environment list before it can name its own reads.
+    const staging =
+      page.startsWith("/deploy/:id") &&
+      new URL(href, "https://dashboard.invalid").searchParams.get("env") === "staging"
     return reads.flatMap((read) => {
       const [address, needs] = typeof read === "string" ? [read] : read
-      if (needs && !can(needs)) return []
+      if (staging && !address.endsWith("/environments")) return []
+      // Check the template before replacing :id. A database summary dials that database.
+      if ((forWhat === "link" && DEAR.has(address)) || (needs && !can(needs))) return []
       return address.replace(/:[a-z]+/g, (name) => names[name] ?? name)
     })
   }
@@ -53,10 +59,10 @@ export function readsOf(href: string, can: Can): string[] {
 
 export function createReadAhead({
   ask = (address: string) => {
-    const controller = new AbortController()
-    readerSignal(controller.signal, { size: 0 })
+    const signal = AbortSignal.any([answers.session()])
+    readerSignal(signal, { size: 0 })
     // Whoever opens the page asks again and says what went wrong; here nobody is waiting.
-    get(address, undefined, controller.signal).catch(() => {})
+    get(address, undefined, signal).catch(() => {})
   },
   now = Date.now,
   allowance = allowanceLeft,
@@ -65,8 +71,7 @@ export function createReadAhead({
   return (href: string, can: Can) => {
     if (allowance() < SPARE) return
     asked = asked.filter((at) => now() - at < WINDOW_MS)
-    for (const address of readsOf(href, can)) {
-      if (DEAR.has(address)) continue
+    for (const address of readsOf(href, can, "link")) {
       if (asked.length >= AT_MOST) return
       if (answers.fresh(address)) continue
       asked.push(now())

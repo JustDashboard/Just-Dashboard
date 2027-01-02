@@ -365,7 +365,7 @@ func (s *Server) addRequestSeries(ctx context.Context, out *promFamilies, env ex
 		return
 	}
 	window, err := s.modules.requests.Cached(ctx, deploy.RouteNameFor(env.EnvironmentID),
-		accesslog.Filter{Since: now.Add(-deploymentRequestWindow), Until: now, Limit: 1}, deploymentScrapeCacheFor)
+		accesslog.Filter{Since: now.Add(-deploymentRequestWindow), Until: now, FiguresOnly: true}, deploymentScrapeCacheFor)
 	if err != nil || !window.Coverage.Exists {
 		return
 	}

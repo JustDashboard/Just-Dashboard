@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
-import { inHand } from "./poll-reading"
+import { afterFailure, inHand } from "./poll-reading"
 import { createPollShare } from "./poll-share"
 import { newerOf } from "./use-adopted"
 import { answers } from "@/lib/answers"
@@ -73,4 +73,13 @@ test("without a press the poll says what there is, and a press before its first 
   expect(newerOf({ data: undefined }, adopted("pending"))).toBe("pending")
   // Remembered from an earlier visit: asked before anything this page did.
   expect(newerOf({ data: "linked" }, adopted("pending"))).toBe("pending")
+})
+
+test("a later refusal cannot bring an adopted connection back", () => {
+  const held = adopted("connected")
+  const read = { data: "disconnected", asked: nextStep(), answered: true }
+  for (const status of [401, 403, 404, 410]) {
+    const refused = afterFailure(read, { status }, nextStep())
+    expect(newerOf(refused, held)).toBeUndefined()
+  }
 })

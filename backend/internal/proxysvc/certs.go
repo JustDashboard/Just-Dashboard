@@ -121,6 +121,13 @@ func (s *Service) CertificateInventory(ctx context.Context) ([]Certificate, erro
 	return append(out, caddy...), nil
 }
 
+func certificateFile(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
+}
+
 // listCertificates is ListCertificates with its directories as arguments, so
 // the join between certificates and the sites that use them can be tested
 // without /etc.
@@ -132,10 +139,7 @@ func listCertificates(liveDir, imported string, vhosts []VHost, streams []Stream
 	// a site names directly — is one certificate, and the sites that name it
 	// are gathered onto that one entry rather than producing a second.
 	add := func(path, source string, usedBy string) int {
-		resolved := path
-		if r, err := filepath.EvalSymlinks(path); err == nil {
-			resolved = r
-		}
+		resolved := certificateFile(path)
 		if i, ok := index[resolved]; ok {
 			if usedBy != "" {
 				out[i].UsedBy = append(out[i].UsedBy, usedBy)

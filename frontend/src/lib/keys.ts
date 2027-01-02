@@ -24,11 +24,12 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /** What owns the keyboard while it is open, above whatever page is under it. */
-export const OWNER_SELECTOR = "[role='dialog'], [role='alertdialog'], [role='menu']"
+export const OWNER_SELECTOR =
+  "[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']"
 
 /**
- * Whether a dialog, an alert dialog or a menu is open, so a key acting on the
- * page would act on one the reader cannot see. Radix leaves a closing one in
+ * A dialog, menu or listbox takes keys before the page underneath. An
+ * ordinary Select keeps its listbox role. Radix leaves a closing one in
  * the document for its exit animation with `data-state="closed"`, and a
  * mounted but hidden one draws no box; neither owns anything.
  */

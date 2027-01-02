@@ -383,17 +383,20 @@ func TestCanaryWaitsForTheOperatorWithoutAutoPromote(t *testing.T) {
 		t.Fatalf("a canary without automatic promotion ended on its own: %+v", result)
 	case <-time.After(20 * time.Millisecond):
 	}
-	if _, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID+1, f.envID, CanaryPromote, "mallory"); !errors.Is(err, ErrNoCanary) {
+	if _, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID+1, f.envID, window.ID, CanaryPromote, "mallory"); !errors.Is(err, ErrNoCanary) {
 		t.Fatalf("another project's decision = %v", err)
 	}
-	decided, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID, f.envID, CanaryPromote, "alice")
+	if _, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID, f.envID, window.ID+1, CanaryAbort, "bob"); !errors.Is(err, ErrCanaryChanged) {
+		t.Fatalf("a decision for another trial = %v", err)
+	}
+	decided, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID, f.envID, window.ID, CanaryPromote, "alice")
 	if err != nil || decided.Decision != CanaryPromote {
 		t.Fatalf("decision = %+v, %v", decided, err)
 	}
 	// A second decision is refused: as already decided while the step has
 	// yet to act on the first, or as no canary at all once it has — the
 	// step polls every two milliseconds here, so either can be the answer.
-	if _, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID, f.envID, CanaryAbort, "bob"); !errors.Is(err, ErrCanaryDecided) && !errors.Is(err, ErrNoCanary) {
+	if _, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID, f.envID, 0, CanaryAbort, "bob"); !errors.Is(err, ErrCanaryDecided) && !errors.Is(err, ErrNoCanary) {
 		t.Fatalf("a second decision = %v", err)
 	}
 	result := waitStep(t, done)
@@ -412,7 +415,7 @@ func TestOperatorAbortsACanaryMidWindow(t *testing.T) {
 	_, secondRun := f.release(t, 2, "b-release", canaryPlan)
 	done := f.canaryStep(context.Background(), secondRun)
 	f.openCanary(t)
-	if _, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID, f.envID, CanaryAbort, "alice"); err != nil {
+	if _, err := f.runs.RequestCanaryDecision(context.Background(), f.projectID, f.envID, 0, CanaryAbort, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	result := waitStep(t, done)

@@ -131,7 +131,10 @@ an import's origin. A paused schedule still shows a running or failed attempt. O
 multiple actions, including **Resume schedule**, share one menu. For an rclone target the saved
 remote type identifies Azure Blob Storage or Files, Backblaze B2 and Google Cloud Storage
 (`rcloneProduct`). S3 and WebDAV alone cannot identify a provider. Open the job for its history,
-full schedule and archive totals.
+full schedule and archive totals. An open job reads its history every five seconds without the
+runs' logs. Once the selected run ends, `RunOutput` reads its log separately every fifteen seconds.
+A failed first read offers a retry. If a later read fails, `StaleNotice` shows when the retained log
+was last read and offers **Retry backup log** until a refresh succeeds.
 
 Routes: `/backups`, `/backups/new`, `/backups/import`, `/backups/[job]`, `/backups/[job]/edit`
 
@@ -417,6 +420,14 @@ selected step. Configuration holds the settings and their inspect document.
 `?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-images.spec.ts`, `tests/browser/docker-image-page.spec.ts`
 
+Docker overview cleanup and Images Reclaim use `cleanup-scope.ts` to derive the reviewed rows
+and submitted keys together. Choosing unused images also reaches untagged images. A refusal or
+an unavailable selection holds the action. Changed warnings, counts or example names require
+another acknowledgement. A new byte estimate alone does not. `sendCleanup` checks the preview
+again before posting. The overview never selects volumes automatically and warns when removing
+stopped containers first can leave more volumes eligible. See `docker-overview.spec.ts` and
+`docker-images.spec.ts`.
+
 A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
 with the same frame as a container and no list of other volumes. When no backup covers it,
 **Back up…** opens New backup on the data folder. For a bind volume `backUpFolder` in `volumes.ts`
@@ -439,8 +450,15 @@ Volumes gives the name and owner a line each below the mark and menu. Status, ba
 coverage and size then stack, with long names wrapping.
 A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
-in the wide table the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
-volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
+in the wide table the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`).
+Both deletion dialogs follow the latest reading (`volumeDeletion` in `volumes.ts`). They leave out
+volumes that disappeared, acquired a mount or whose mounts or identity could not be read, and
+hold Delete when none remain. If a name now identifies a replacement, the reader must acknowledge
+the change. `volume-deletion.ts` checks the page's list or detail again before the first deletion,
+inspects later choices and retries individually and sends the reviewed identity with each DELETE.
+The backend checks it against the Engine immediately before removal. Reclaim reads the full
+list again before requesting a prune and stops on a changed set or unread mounts.
+A volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
 `volumeKeptElsewhere`) has no Back up… on its line, its row's menu or the palette; its backup fact
 and the reading under State say "not backed up here" (a tmpfs "nothing to back up").
 The narrow list shortens these to "kept elsewhere" and "in memory". The list's
@@ -1251,16 +1269,29 @@ require a change, lock, unlock only when there is a password behind the lock, re
 by paste, GitHub import or generation, with label, restrictions,
 last use and a weak-key warning, and give it to other accounts); its routes to root with the file
 each rule is in, its own sudo rule, and its groups; what it is running right now, drawn only when it
-is running something. **Settings**: profile, password rules and limits as one centred column of
-sections under one floating save bar; they are still three writes, and the bar sends each form that
-holds an edit. A disabled account's expiry is not offered and not sent, since an empty one is how an
+is running something. **Settings** groups Profile, Password rules and Limits in one centred
+column under a floating save bar. Each form writes separately. Only a username change sets
+`saveLast` on Profile. The bar saves edited password rules and limits under the current
+username first. A refusal keeps the original address, the refused edits and the pending
+Profile draft. The next Save retries only outstanding edits before renaming the account
+and opening Settings at its new address. The settings fieldset stays disabled throughout
+the writes, including the wait before a rename, so later input cannot change the request.
+
+Limits belong to a UID. When both the account number and limits are edited, the Limits
+form sets `held` before any write, even if the username is also changing. Restoring the
+number or the edited limits releases Save. After a number change, the form waits for the
+host to confirm the new number before allowing limit edits to be saved. Typing the old
+number again during that wait cannot bypass it. A changed UID triggers a fresh limits
+read even when the username and API path stay the same.
+A disabled account's expiry is not offered and not sent, since an empty one is how an
 account is enabled. **History**: sign-ins, refusals, sudo commands and dashboard changes on one line
 of time, narrowed by chips; an account with nothing on record is drawn as itself with one sentence.
 The account uses the full width with a link back to System users. A system account is read-only
 until `Allow changes` is pressed.
 
-Settings stays mounted across the account's views. An ordinary link or Search that leaves
-the page asks about any unsaved forms, even from Overview. The same [page guard](../components/forms.md)
+Settings stays mounted across the account's views. The save bar's error button returns to
+Settings and focuses the invalid field. Links, Search and the account's Terminal and Files
+commands ask about unsaved forms, even from Overview. The same [page guard](../components/forms.md)
 protects **Account defaults** and a group's membership, name and number. The group's
 views share one draft.
 
@@ -1281,6 +1312,14 @@ requires the exact account name. A shared account number keeps the home and runn
 
 Under **Root access**, press a route's title to read the whole warning or the allowed commands
 and sudoers path. The popover is read-only. **Leave group** and **Remove** stay separate.
+Changing the password requirement and saving commands both write the entire managed sudo
+rule. Each press reads the account and sudo rules again, bypassing remembered answers.
+If the login, UID, managed rule IDs, level or command list changed, the operator must review
+the new rule before trying again. An old command draft cannot replace the new list. A failed
+API request stops the write. The client can only compare what the server reports. A host
+read reported as an empty rule set looks like no grant, and the host can still change
+between these reads and the separate write.
+
 In the **Groups** editor, Escape clears a filled filter and keeps the unsaved memberships.
 Escape on the empty filter closes the editor.
 
@@ -1635,7 +1674,11 @@ that does something.
   chosen images pulls what a registry gave, one at a time over its own pull socket and with no
   confirmation, and removes what nothing uses, named first and paced through the destructive budget
   (`deleteImage` in `image-actions.tsx`, shared with the row's Remove); it says what each verb
-  skips. The pure parts — a reference split as a registry reads it, one registry answer per image,
+  skips. Bulk Pull waits for the current tags. `useImageRemoval` waits for both the images and
+  containers to answer. Either list can exclude an image while the other is still loading.
+  A missing image or one taken into use stays out of that confirmation even if it becomes
+  available again.
+  The pure parts — a reference split as a registry reads it, one registry answer per image,
   the list's filters and order, the bulk plan, Reclaim's kinds and total, a pull's stream folded by
   layer, a history line read as its instruction (under the shell the SHELL steps before it set),
   and an image's address — are in `images.ts` (unit-tested).
@@ -1701,13 +1744,26 @@ that does something.
   then running, stopped and never deployed, each by name. Chosen stacks are deployed, restarted or
   stopped together from a bar at the foot, three at a time through the destructive budget (a
   refusal is waited out); the dashboard's own stack and the read-only ones cannot be chosen, and
-  there is no bulk Stop & remove, which takes each stack's name typed. The joins, buckets, owners,
+  there is no bulk Stop & remove, which takes each stack's name typed. A write leaves the kind
+  filter, selection and open dialog in place while the list refreshes. Compose commands wait for
+  both the stack list and running jobs. On the list and the stack page, the first fact in the
+  header explains a slow or failed check after half a second, even on a return to a remembered
+  list. The commands themselves wait immediately. The header says this more briefly on a
+  phone. A check never moves the rows below it. The buttons and menus carry the full reason.
+  Selections and confirmations identify the Compose project
+  by its name, working directory and ordered configuration files. A replacement project cannot
+  inherit a typed name. Bulk confirmations recheck the original targets, and after a partial
+  failure the bar keeps the failed stacks selected. The joins, buckets, owners,
   sort and bulk plan are pure (`stack-readings.ts`, unit-tested).
 - On a stack's own page the daily actions for a service sit inline, with the rest behind one
-  overflow menu. The stack itself keeps Deploy and its menu on the identity line. The Overview
+  overflow menu. A confirmation for a stack or service waits for the current jobs, checks that
+  the same project still owns the name and stays disabled while another command runs.
+  The stack itself keeps Deploy and its menu on the identity line. The Overview
   shows a table from 48rem of content width after navigation, adding a ports column at 64rem.
   Published ports are always in Ports. A declared service without a container reads **Not created**
-  with *Compose only* underneath and **Create** when permitted.
+  with *Compose only* underneath and **Create** when permitted. The button stays visible
+  but disabled while a command runs or Docker checks for jobs. Its description explains
+  when the check fails, and a successful idle reading enables it again.
   Below 48rem each service's readings sit below its name. `stack-detail.spec.ts` checks the
   list at 820px and the table at 1280, 1366, 1440 and 1680px window widths. The deploy preview
   has a framed table of services and deployment history sits beside the selected record.
@@ -1743,7 +1799,8 @@ that does something.
   scroll on a phone on a line of their own with the count beside them; each row carries the
   compose verbs for its service (`stack-service-verbs.tsx`: Start, Restart and Stop inline, Recreate
   and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
-  with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
+  with a reason while a command runs or the current jobs cannot be confirmed). Then *Resources*,
+  two reading lines: the stack's processor
   against the server's cores and its memory as a share of the server, each naming the heaviest
   service, left out while nothing runs and back when something starts. Meters show measured shares
   of the host. Memory can be read while CPU still waits for its
@@ -1814,7 +1871,8 @@ that does something.
     (0.9.22): the rail's hashes say when the file changed. A record made from outside the roots says
     its file is withheld. In a single pane, opening a record moves focus to its back arrow.
     The arrow and a supported phone Back gesture return to the selected deployment.
-    With both panes visible, focus stays on the rail.
+    `usePhonePaneBack` follows the arrow's visibility as records load and the phone rotates.
+    With both panes visible, Back belongs to the browser and focus stays on the rail.
   - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.22), the container's own
     (`docker-logs-workbench.tsx`, `DockerLogsWorkbench`): **Output** and **Events** on one strip, Events
     counting the hour's disruptions in amber. Output's source picker is **All services**

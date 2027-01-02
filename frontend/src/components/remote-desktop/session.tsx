@@ -25,6 +25,7 @@ import { Field } from "@/components/form"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
 import { rowChosen } from "@/components/row-list"
 import { SidePanel } from "@/components/side-panel"
+import { WholeScreen } from "@/components/shell/whole-screen"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -571,7 +572,7 @@ export function RemoteSession({
     )
   }
 
-  if (data && !computer) {
+  if (!computer) {
     return (
       <Page rise>
         <EmptyState
@@ -755,9 +756,9 @@ export function RemoteSession({
 
   return (
     <Page fill="workspace">
-      <h1 className="sr-only">
-        {computer ? `Remote Desktop: ${computer.name}` : "Remote Desktop"}
-      </h1>
+      {/* Only the session showing its own Back can take the phone's tabs away. */}
+      {visible && <WholeScreen />}
+      <h1 className="sr-only">Remote Desktop: {computer.name}</h1>
       <div
         ref={rowRef}
         data-slot="remote-workspace"

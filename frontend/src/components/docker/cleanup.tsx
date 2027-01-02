@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react"
 import { Trash, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { get, post } from "@/lib/api"
+import { get } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { CleanupCategory, CleanupPreview, PruneReport } from "@/lib/types"
+import type { CleanupCategory, CleanupPreview } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { PanelBody, PanelFooter } from "@/components/panel"
 import { BLED_LINES } from "@/components/docker/owned-row"
@@ -20,30 +20,18 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
+  cleanupPreview,
+  cleanupScope,
+  cleanupSelection,
+  sendCleanup,
+  type CleanupScope,
+} from "@/components/docker/cleanup-scope"
+import {
   cleanupAside,
   cleanupFreesTheirImages,
   cleanupFreesTheirUntagged,
-  cleanupReach,
   type CleanupAside,
 } from "@/components/docker/images"
-
-/** What a choice removes, and what that comes to as the host stands. */
-function sweepOf(data: CleanupPreview | undefined, selected: ReadonlySet<string>) {
-  // The unused images' prune takes the untagged too, where there are any.
-  const reach = cleanupReach(selected)
-  const chosen = (data?.categories ?? []).filter(
-    (c) => selected.has(c.key) || (reach.has(c.key) && c.items > 0),
-  )
-  const stopped = chosen.some((c) => c.key === "containers" && c.items > 0)
-  return {
-    reach,
-    chosen,
-    moreImages: stopped && cleanupFreesTheirImages(reach),
-    moreUntagged: stopped && cleanupFreesTheirUntagged(reach),
-    total: chosen.reduce((sum, c) => sum + c.reclaimable, 0),
-    destroys: chosen.some((c) => c.destroys),
-  }
-}
 
 /**
  * Cleanup as a decision rather than a button.
@@ -60,11 +48,11 @@ function sweepOf(data: CleanupPreview | undefined, selected: ReadonlySet<string>
  */
 export function CleanupPanel({ onDone, className }: { onDone?: () => void; className?: string }) {
   const preview = usePoll<CleanupPreview>(
-    (signal) => get<CleanupPreview>("/docker/cleanup/preview", undefined, signal),
+    (signal) => get<CleanupPreview>(cleanupPreview, undefined, signal),
     120_000,
   )
   const { data, error, loading, refresh } = preview
-  const { confirm, dialog } = useConfirm(preview, data)
+  const { confirm, dialog } = useConfirm(preview, preview)
   // `null` means "nothing has been chosen yet", which is not the same as "the
   // empty selection" — the default below is derived from the preview rather
   // than written into state by an effect, so it appears with the data instead
@@ -72,16 +60,8 @@ export function CleanupPanel({ onDone, className }: { onDone?: () => void; class
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const selected = useMemo(() => {
-    if (picked) return picked
-    // The recommended set. Never volumes: that is the one category that is the
-    // data, and it is opt-in every single time.
-    return new Set(
-      (data?.categories ?? []).filter((c) => c.recommended && c.items > 0).map((c) => c.key),
-    )
-  }, [picked, data])
-
-  const { chosen, total, destroys } = sweepOf(data, selected)
+  const selected = useMemo(() => cleanupSelection(data?.categories ?? [], picked), [picked, data])
+  const { chosen, total, destroys, comesTo } = cleanupScope(data?.categories, selected)
 
   const toggle = (key: string) => {
     const next = new Set(selected)
@@ -92,42 +72,70 @@ export function CleanupPanel({ onDone, className }: { onDone?: () => void; class
 
   const run = () =>
     confirm((now) => {
-      const { reach, chosen, moreImages, moreUntagged, total, destroys } = sweepOf(now, selected)
+      const sweep = cleanupScope(now.data?.categories, selected)
+      const { chosen, total, destroys } = sweep
+      const reach = new Set(sweep.keys)
+      const waiting =
+        now.error || now.loading || !now.data
+          ? "Docker could not confirm what would be removed. Wait for a new preview or cancel."
+          : !sweep.comesTo
+            ? "A selected category is no longer available. Cancel and review the cleanup again."
+            : undefined
       return {
-        title: destroys ? "Remove volumes and reclaim disk" : `Reclaim ${bytes(total)}`,
+        title: selected.has("volumes")
+          ? "Remove volumes and reclaim disk"
+          : `Reclaim ${bytes(total)}`,
         confirmLabel: "Remove",
         workingLabel: "Reclaiming Docker space…",
-        description: (
+        held: Boolean(waiting),
+        comesTo: waiting ? comesTo : sweep.comesTo,
+        description: waiting || (
           <>
             <ul className="space-y-1.5 text-body">
               {chosen.map((c) => (
                 <li key={c.key} className={cn(c.destroys && "text-destructive")}>
                   <b>{c.label}</b> — {c.items} {c.items === 1 ? "item" : "items"}
                   {c.reclaimable > 0 && `, ${bytes(c.reclaimable)}`}
-                  <span className="block text-muted-foreground">{c.cost}</span>
+                  <span className="block text-muted-foreground">
+                    {c.key === "containers" && reach.has("volumes")
+                      ? "Removing the containers deletes their writable layers and can leave their volumes unused."
+                      : c.cost}
+                  </span>
+                  {c.examples.length > 0 && (
+                    <span className="block font-id text-hint wrap-anywhere">
+                      {c.examples.join(", ")}
+                      {c.items > c.examples.length && ` and ${c.items - c.examples.length} more`}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
-            {moreImages && <p>The images the stopped containers were made from go with them.</p>}
-            {moreUntagged && (
+            {cleanupFreesTheirImages(reach) && (
+              <p>The images the stopped containers were made from go with them.</p>
+            )}
+            {cleanupFreesTheirUntagged(reach) && (
               <p>Any untagged image only the stopped containers use goes with them.</p>
             )}
-            {!destroys && (
+            {reach.has("volumes") && (
               <p>
-                No volume is touched. Everything here comes back from a registry, a rebuild, or the
-                next deploy.
+                Docker deletes all eligible volumes that are unused when the cleanup runs.
+                {reach.has("containers") &&
+                  " That includes volumes left unused by removing stopped containers first."}
               </p>
             )}
+            {!destroys && <p>No volume is touched.</p>}
           </>
         ),
         action: async (phrase) => {
+          if (waiting) throw new Error(waiting)
           setBusy(true)
           try {
-            await runCleanup([...reach], phrase)
-            refresh()
+            await runCleanup(sweep, phrase)
+            setPicked(null)
             onDone?.()
             return "reported" as const
           } finally {
+            refresh()
             setBusy(false)
           }
         },
@@ -184,7 +192,7 @@ export function CleanupPanel({ onDone, className }: { onDone?: () => void; class
             size="sm"
             variant={destroys ? "danger" : "outline"}
             className="ml-auto"
-            disabled={busy || chosen.length === 0}
+            disabled={busy || loading || Boolean(error) || !comesTo}
             onClick={run}
           >
             <Trash className="size-3.5" />
@@ -206,12 +214,8 @@ export function CleanupPanel({ onDone, className }: { onDone?: () => void; class
  * not the estimate that prompted the press, and any part that refused. The
  * overview's cleanup and the Images page's Reclaim run it the same way.
  */
-export async function runCleanup(categories: string[], phrase?: string) {
-  const res = await post<{ reports: PruneReport[]; reclaimed: number }>(
-    "/docker/cleanup",
-    { categories },
-    { confirm: phrase },
-  )
+export async function runCleanup(sweep: CleanupScope, phrase?: string) {
+  const res = await sendCleanup(sweep, phrase)
   const failed = res.reports.filter((r) => r.error)
   // Removing a tag or a network can succeed without freeing a single byte.
   if (failed.length && res.reclaimed === 0 && !res.reports.some((report) => report.items.length)) {

@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { emptyMountpointWhy, whyTitle } from "@/components/backups/shared"
+import { answers } from "@/lib/answers"
+import { get } from "@/lib/api"
+import { readerSignal } from "@/lib/shared-reads"
+import { prepareVolumeDeletion, pruneProblem, pruneReviewedVolumes } from "./volume-deletion"
 import {
   backUpFolder,
   backupOf,
@@ -25,6 +29,7 @@ import {
   storedIn,
   visibleVolumes,
   volumeBackupPath,
+  volumeDeletion,
   volumeFilesRoot,
   volumeHref,
   volumeKeptElsewhere,
@@ -631,7 +636,224 @@ test("deleting a volume that mounts a folder or a share keeps what it mounts", (
 test("only a volume nothing mounts can be chosen to be deleted", () => {
   expect(deletable(volume("a"))).toBe(true)
   expect(deletable(volume("b", { usedBy: [user("n8n", "exited")] }))).toBe(false)
+  expect(deletable(volume("c", { extra: { usersUnread: true } }))).toBe(false)
+  expect(deletable(volume("d", { createdAt: "" }))).toBe(false)
   expect(storedIn([volume("a", { size: 2 * MB }), volume("b", { size: -1 })])).toBe(2 * MB)
+})
+
+test("reclaim cannot act on an unread mount or a different set of unused volumes", async () => {
+  const first = volume("archive")
+  const second = volume("db")
+  const unread = { ...second, usersUnread: true }
+  const mounted = { ...second, usedBy: [user("db", "exited")] }
+  expect(prunable(unread)).toBe(false)
+  expect(standingWords(unread).word).toBe("mounts not read")
+  expect(pruneProblem([first], [first, mounted])).toBeUndefined()
+  expect(pruneProblem([first], [first, unread])).toContain("mounted")
+  expect(pruneProblem([first], [first, second])).toContain("changed")
+  expect(pruneProblem([first, second], [first, mounted])).toContain("changed")
+  expect(pruneProblem([first], [{ ...first, createdAt: "" }])).toContain("identify")
+  const real = globalThis.fetch
+  const sent = []
+  let listed = [first, { ...second, createdAt: "2026-11-18T10:00:00Z" }]
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (options.method === "GET") return Response.json(listed)
+      sent.push([options.method, url, options.body])
+      return Response.json({ items: ["archive", "db"], spaceReclaimed: 0 })
+    }
+    await expect(pruneReviewedVolumes([first, second])).rejects.toThrow("changed")
+    expect(sent).toEqual([])
+    listed = [second, { ...first, size: 15 }]
+    await pruneReviewedVolumes([first, second])
+    expect(sent).toEqual([["POST", "/api/v1/docker/volumes/prune", undefined]])
+  } finally {
+    globalThis.fetch = real
+    answers.forget()
+  }
+})
+
+test("a deletion includes only the named volumes still known to be free", () => {
+  const asked = ["lost", "busy", "unread", "free"].map((name) => volume(name))
+  const free = volume("free", { size: 14 * MB })
+  const listed = [
+    free,
+    volume("busy", { usedBy: [user("db", "exited")] }),
+    volume("unread", { extra: { usersUnread: true } }),
+    volume("new"),
+  ]
+  const now = volumeDeletion(asked, listed)
+  expect(now.apply).toEqual([free])
+  expect(now.skipped).toHaveLength(3)
+  expect(now.comesTo).toBeUndefined()
+  expect(volumeDeletion(asked, listed.slice(1)).apply).toEqual([])
+})
+
+test("a replacement that would lose files needs another look even at the same size and count", () => {
+  const share = (name) => volume(name, { extra: { mountType: "cifs" } })
+  const asked = [share("a"), share("b")]
+  const first = volumeDeletion(asked, [volume("a"), share("b")])
+  const other = volumeDeletion(asked, [share("a"), volume("b")])
+  expect(first.comesTo).toBeDefined()
+  expect(other.comesTo).not.toBe(first.comesTo)
+  expect(volumeDeletion(asked, [share("b"), volume("a")]).comesTo).toBe(first.comesTo)
+  expect(volumeDeletion(asked, [share("a")]).comesTo).toBeUndefined()
+  const madeAgain = volume("a", { createdAt: "2026-11-18T10:00:00Z" })
+  expect(volumeDeletion([volume("a")], [madeAgain]).comesTo).toBeDefined()
+  expect(volumeDeletion([volume("a")], [share("a")]).comesTo).toBeDefined()
+  expect(volumeDeletion([share("a")], [{ ...share("a"), dataPath: "/new" }]).comesTo).toBeDefined()
+  expect(volumeDeletion([volume("a")], [volume("a", { createdAt: "" })]).apply).toEqual([])
+})
+
+for (const fromList of [false, true])
+  for (const status of [200, 410])
+    test(`a later ${fromList ? "list" : "inspect"} poll (${status}) supersedes a delayed deletion check`, async () => {
+      const before = volume("archive")
+      const after = volume("archive", { createdAt: "2026-11-18T10:00:00Z" })
+      const original = globalThis.fetch
+      const started = Promise.withResolvers()
+      const delayed = Promise.withResolvers()
+      const path = fromList ? "/docker/volumes/" : "/docker/volumes/archive"
+      const body = (v) => (fromList ? [v] : v)
+      const sent = []
+      let refreshes = 0
+      try {
+        answers.forget()
+        globalThis.fetch = async (url, options) => {
+          sent.push([options.method ?? "GET", url])
+          if (sent.length === 1) {
+            started.resolve()
+            return delayed.promise
+          }
+          if (options.method === "DELETE") return new Response(null, { status: 204 })
+          return status === 200
+            ? Response.json(body(after))
+            : Response.json({ error: { code: "gone", message: "Gone" } }, { status })
+        }
+        const deleting = prepareVolumeDeletion([before], () => refreshes++, fromList).then(
+          (remove) => remove(before),
+        )
+        await started.promise
+        const { signal } = new AbortController()
+        readerSignal(signal, { size: 0 })
+        const poll = get(path, undefined, signal)
+        if (status === 200) expect(await poll).toEqual(body(after))
+        else await expect(poll).rejects.toThrow("Gone")
+        delayed.resolve(Response.json(body(before)))
+        await expect(deleting).rejects.toThrow()
+        expect(sent).toEqual([
+          ["GET", "/api/v1" + path],
+          ["GET", "/api/v1" + path],
+        ])
+        expect(refreshes).toBe(1)
+      } finally {
+        delayed.resolve(Response.json(body(before)))
+        globalThis.fetch = original
+        answers.forget()
+      }
+    })
+
+test("a deletion sends the reviewed identity alone and refreshes on a last-moment conflict", async () => {
+  const name = "archive"
+  const row = volume(name, {
+    extra: {
+      mountType: "bind",
+      dataPath: "/srv/archive",
+      options: { o: "do-not-send" },
+    },
+  })
+  const real = globalThis.fetch
+  const sent = []
+  let refreshes = 0
+  try {
+    globalThis.fetch = async (_, options) => {
+      if (options.method === "GET") return Response.json(row)
+      sent.push(JSON.parse(options.body))
+      return Response.json(
+        { error: { code: "volume_changed", message: "Changed" } },
+        { status: 409 },
+      )
+    }
+    const remove = await prepareVolumeDeletion([row], () => refreshes++)
+    await expect(remove(row)).rejects.toThrow("Changed")
+    expect(refreshes).toBe(1)
+    expect(sent).toEqual([
+      {
+        expected: {
+          name,
+          driver: "local",
+          createdAt: row.createdAt,
+          scope: row.scope,
+          mountType: "bind",
+          mountpoint: row.mountpoint,
+          dataPath: "/srv/archive",
+        },
+      },
+    ])
+  } finally {
+    globalThis.fetch = real
+    answers.forget()
+  }
+})
+
+test("a delayed retry cannot adopt a new volume under the reviewed name", async () => {
+  const real = globalThis.fetch
+  const row = volume("archive")
+  const original = row.createdAt
+  const sent = []
+  let refreshes = 0
+  try {
+    globalThis.fetch = async (_, options) => {
+      if (options.method === "GET") return Response.json(row)
+      sent.push(JSON.parse(options.body).expected.createdAt)
+      return Response.json({ error: { code: "rate_limit", message: "Wait" } }, { status: 429 })
+    }
+    const remove = await prepareVolumeDeletion([row], () => refreshes++)
+    await expect(remove(volume("other"))).rejects.toThrow("volumes changed")
+    await expect(remove(row)).rejects.toThrow("Wait")
+    row.createdAt = "2026-11-18T10:00:00Z"
+    await expect(remove(row)).rejects.toThrow("volumes changed")
+    expect(sent).toEqual([original])
+    expect(refreshes).toBe(1)
+  } finally {
+    globalThis.fetch = real
+    answers.forget()
+  }
+})
+
+test("the first deletion checks every name, and a later one checks for a replacement again", async () => {
+  const first = volume("a")
+  const next = volume("b")
+  let listed = [first, { ...next, usedBy: [user("db", "running")] }]
+  let refreshes = 0
+  const refresh = () => refreshes++
+  const deleted = []
+  const real = globalThis.fetch
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (options.method === "DELETE") {
+        deleted.push(url)
+        return new Response(null, { status: 204 })
+      }
+      return Response.json(url.endsWith("/") ? listed : listed.find((v) => url.endsWith(v.name)))
+    }
+    await expect(prepareVolumeDeletion([first, next], refresh)).rejects.toThrow("volumes changed")
+    expect(deleted).toEqual([])
+    listed = [first, next]
+    const remove = await prepareVolumeDeletion(listed, refresh)
+    await remove(first)
+    listed = [volume("b", { createdAt: "2026-11-18T10:00:00Z" })]
+    await expect(remove(next)).rejects.toThrow("volumes changed")
+    expect(deleted).toEqual(["/api/v1/docker/volumes/a"])
+    expect(refreshes).toBe(2)
+    const another = await prepareVolumeDeletion(listed, refresh)
+    answers.forget()
+    await expect(another(listed[0])).rejects.toThrow("session changed")
+    expect(deleted).toHaveLength(1)
+  } finally {
+    globalThis.fetch = real
+    answers.forget()
+  }
 })
 
 test("a volume is drawn as what mounts it, or as what its stack and name say", () => {

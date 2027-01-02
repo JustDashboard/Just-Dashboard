@@ -33,7 +33,7 @@ import { bytes, percent } from "@/lib/format"
 import type { PortExposure } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
-import { pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
+import { pressInventoryRow } from "@/components/docker/shared"
 import type { NetRate } from "@/components/docker/containers"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
 import { ServiceStrip, stackProducts } from "@/components/docker/stack-row"
@@ -42,9 +42,10 @@ import {
   type StackAct,
   type StackPending,
 } from "@/components/docker/stack-actions"
-import type { StackRow } from "@/components/docker/stack-bulk"
+import type { StackConfirm, StackRow } from "@/components/docker/stack-bulk"
 import {
   choosable,
+  stackDefinition,
   servicesWords,
   stackContainers,
   stateDetail,
@@ -77,7 +78,8 @@ import {
 
 export type StackListProps = {
   pending: StackPending
-  confirm: ConfirmFn
+  waiting?: string
+  confirm: StackConfirm
   act: StackAct
   onOpen: (name: string) => void
   rates: Record<string, NetRate>
@@ -275,8 +277,25 @@ function useRowVerbs(row: StackRow, rest: StackListProps) {
     label: row.name,
     own: row.owner.kind === "dashboard",
     failing: row.line.bucket === "failing",
-    busy: rest.pending[row.line.stack.name],
-    confirm: rest.confirm,
+    busy: rest.pending[row.line.stack.name] ?? rest.waiting,
+    confirm: (command, question) =>
+      rest.confirm(({ rows, waiting, act, pending }) => {
+        const request = question(act)
+        const name = row.line.stack.name
+        const current = rows.find((one) => one.line.stack.name === name)
+        const eligible =
+          current &&
+          stackDefinition(current.line.stack) === stackDefinition(row.line.stack) &&
+          choosable(current.line, current.owner) &&
+          (command === "restart" || command === "stop"
+            ? current.line.stack.running > 0
+            : current.line.stack.deployed)
+        const blocked =
+          waiting ||
+          pending[name] ||
+          (!eligible && "This stack is no longer available for this command.")
+        return blocked ? { ...request, held: true, description: blocked } : request
+      }),
     act: rest.act,
   })
 }

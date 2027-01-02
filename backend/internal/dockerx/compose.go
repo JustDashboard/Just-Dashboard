@@ -137,6 +137,11 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 	if err != nil {
 		return nil, err
 	}
+	return StacksOf(items, roots), nil
+}
+
+// StacksOf is ListStacks over a listing the caller already has.
+func StacksOf(items []Container, roots []string) []ComposeStack {
 	stacks := map[string]*ComposeStack{}
 	for _, it := range items {
 		project := it.Labels[labelProject]
@@ -252,7 +257,7 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 		}
 		return out[i].Name < out[j].Name
 	})
-	return out, nil
+	return out
 }
 
 // runningFolders are the folders and files the projects Docker holds
@@ -501,6 +506,7 @@ type ComposeResult struct {
 // user input.
 func (c *Client) RunCompose(ctx context.Context, project ComposeProject, action ComposeAction, service string) (*ComposeResult, error) {
 	defer c.forgetDiskUsage()
+	defer c.listing.changed()
 	base, err := project.composeBase()
 	if err != nil {
 		return nil, err

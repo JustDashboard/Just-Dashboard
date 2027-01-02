@@ -1,4 +1,6 @@
 import { plural } from "@/lib/format"
+import type { DbConnection } from "@/lib/types"
+import type { DbConnectionSummary } from "@/components/database/shell/types"
 
 /**
  * What the strip at the head of a database's settings says, worked out from
@@ -15,6 +17,8 @@ export type PendingWord = {
   href?: string
   /** Only from the current authorized read, never the previous page. */
   configured?: string
+  /** The exact reading behind a rounded label, held for this review only. */
+  configuredRaw?: string
 }
 
 /** What one section puts on the strip. */
@@ -33,6 +37,57 @@ export type PendingReport = {
   refresh?: () => void
   /** False while the section is still reading what it would report. */
   ready?: boolean
+  /** A change to the libraries also invalidates the strip's own parameter read. */
+  revision?: number
+}
+
+/** The public parts of the saved address. Never retain the connection string here. */
+export function settingsAddress(row: DbConnection): string {
+  return JSON.stringify([row.id, row.driver, row.host, row.port, row.user, row.database])
+}
+
+export type SavedAddress = {
+  address: string
+  previousRow?: DbConnection
+  previous?: DbConnectionSummary
+}
+
+/** Both readings must postdate the save, even if the public fields stayed the same. */
+function matchingAddress(
+  row: DbConnection,
+  summary: DbConnectionSummary | undefined,
+  saved: SavedAddress | null,
+) {
+  if (!summary || row === saved?.previousRow || summary === saved?.previous) return
+  const address = settingsAddress(row)
+  return address === settingsAddress(summary) ? address : undefined
+}
+
+/** Another edit can supersede this tab's write before its summary ever arrives. */
+export function canReviewAddress(
+  row: DbConnection,
+  summary: DbConnectionSummary | undefined,
+  saved: SavedAddress,
+) {
+  const address = matchingAddress(row, summary, saved)
+  return Boolean(address && address !== saved.address)
+}
+
+/** A new password or option can change the target without changing the address fields. */
+export function restartTarget(
+  conn: DbConnection,
+  summary: DbConnectionSummary | undefined,
+  saved: SavedAddress | null,
+): string | undefined {
+  const address = matchingAddress(conn, summary, saved)
+  if (!summary || !address || (saved && address !== saved.address)) return
+  return JSON.stringify([
+    address,
+    summary.source,
+    summary.container?.id,
+    summary.container?.name,
+    summary.unit?.name,
+  ])
 }
 
 /**

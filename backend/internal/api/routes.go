@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/go-chi/chi/v5"
 )
@@ -163,11 +164,18 @@ func (s *Server) Routes() http.Handler {
 			r.Use(s.apiLim.ByPrincipal)
 			r.Use(httpx.AuditMutations(s.Audit))
 			r.Use(httpx.RequireCSRF)
+			// A page's reads may share one container listing (dockerx's
+			// listing_cache.go). A change's checks never do.
+			r.Use(dockerx.MarkGETs)
 			// A method a static path lacks is 405 there, never its {param}
 			// sibling's handler with the action's name as the parameter. Last
 			// in the chain, where the router's own 405 is answered from: after
 			// authentication, and on the audit trail like any refused write.
 			r.Use(methods.refuseShadowedMethods)
+			// A page that asks again for what it already holds is told so
+			// instead of being sent it (httpx.Revalidate).
+			r.Use(httpx.Revalidate)
+			r.Use(shareHostReads)
 
 			s.mountAccountRoutes(r)
 			s.mountSystemRoutes(r)

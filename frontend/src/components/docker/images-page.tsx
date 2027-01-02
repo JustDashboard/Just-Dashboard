@@ -9,12 +9,12 @@ import { notify } from "@/lib/toast"
 import type { Container, DockerDiskUsage, DockerImage, ImageUpdateStatus } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
-import { useConfirm } from "@/components/confirm-dialog"
+import { usePoll, type PollState } from "@/hooks/use-poll"
+import { ConfirmDialog, type Question } from "@/components/confirm-dialog"
 import { BuildDialog } from "@/components/docker/build-dialog"
 import { DockerIdentity, useDockerHost } from "@/components/docker/docker-identity"
 import { VerdictButton } from "@/components/verdict-button"
-import { useImageActions, type NamedImage } from "@/components/docker/image-actions"
+import { useImageActions, type ImageReading } from "@/components/docker/image-actions"
 import { InventorySort } from "@/components/docker/inventory-toolbar"
 import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useImageChoice } from "@/components/docker/image-bulk"
@@ -50,6 +50,67 @@ const ANSWERS = new Set<string>(REGISTRY_ANSWERS)
 /** Whether the keyboard is in the page's search, where Escape clears what was typed. */
 function searchHasFocus() {
   return document.activeElement?.matches("[data-page-search], [data-workspace-search]") === true
+}
+
+/**
+ * Keep the exclusions with the open question. If a container takes an image
+ * into use and then lets it go, only another removal may include that image.
+ */
+function useImageRemoval(
+  images: PollState<DockerImage[]>,
+  containers: PollState<Container[]>,
+  users: ReadonlyMap<string, Container[]>,
+) {
+  const [review, setReview] = useState<{
+    question: Question<ImageReading>
+    excluded: ReadonlySet<string>
+    nth: number
+  }>()
+  const confirm = useCallback(
+    (question: Question<ImageReading>) =>
+      setReview((last) => ({ question, excluded: new Set(), nth: (last?.nth ?? 0) + 1 })),
+    [],
+  )
+  if (!review) return { confirm, dialog: null }
+
+  // Neither a remembered answer nor an absent container list proves an image is free.
+  const waiting =
+    images.error || containers.error
+      ? "Docker could not confirm which images are in use."
+      : images.loading || containers.loading || !images.data || !containers.data
+        ? "Waiting for Docker to confirm which images are in use."
+        : undefined
+  const excluded = new Set(review.excluded)
+  const byId = new Map(images.data?.map((image) => [image.id, image]))
+  const current: ImageReading = (image) => {
+    const now = byId.get(image.id)
+    // Either answer can rule out an image before the other arrives. A later
+    // refresh can overtake that second read, so record the exclusion now.
+    const unavailable =
+      !images.loading && !images.error && images.data && (!now || now.containers > 0)
+    const taken = !containers.loading && !containers.error && users.has(image.id)
+    if (image.inUse || unavailable || taken) excluded.add(image.id)
+    if (waiting || !now) return undefined
+    const used = now.containers > 0 || users.has(image.id)
+    if (excluded.has(image.id) && !used) return undefined
+    return { ...now, inUse: used }
+  }
+  const { question } = review
+  const request = typeof question === "function" ? question(current) : question
+  if (excluded.size !== review.excluded.size) setReview({ ...review, excluded })
+  const dialog = (
+    <ConfirmDialog
+      question={review.nth}
+      request={{
+        ...request,
+        restsOn: [images, containers],
+        held: Boolean(waiting) || request.held,
+        description: waiting || request.description,
+      }}
+      onOpenChange={(open) => !open && setReview(undefined)}
+    />
+  )
+  return { confirm, dialog }
 }
 
 /**
@@ -105,7 +166,7 @@ export function ImagesPage() {
     (signal) => get<DockerImage[]>("/docker/images/", undefined, signal),
     30_000,
     [],
-    { key: "/docker/images/" },
+    { key: "/docker/images/", retainOnChange: true },
   )
   /*
    * Whether the tags in use still point where they did when they were pulled —
@@ -130,7 +191,7 @@ export function ImagesPage() {
     (signal) => get<Container[]>("/docker/containers/", undefined, signal),
     30_000,
     [],
-    { key: "/docker/containers/" },
+    { key: "/docker/containers/", retainOnChange: true },
   )
   const engine = usePoll(
     (signal) => get<{ serverVersion?: string }>("/docker/ping", undefined, signal),
@@ -194,15 +255,13 @@ export function ImagesPage() {
     refresh()
     reclaim.refresh()
   }
-  const { confirm, dialog } = useConfirm([images, containers], (image: NamedImage) => {
-    const now = list.find((one) => one.id === image.id)
-    return now ? { ...now, inUse: inUse(now) } : image
-  })
+  const { confirm, dialog } = useImageRemoval(images, containers, users)
   const actions = useImageActions({ confirm, onChanged: changed, onRemoved: changed })
   const { ref: inventoryRef, wide } = useInventoryLayout()
   const choice = useImageChoice({
     wide,
     images: list,
+    canPull: !images.loading && !images.error,
     inUse,
     confirm,
     onChanged: changed,

@@ -471,7 +471,7 @@ function DomainsForm({
   const toSave = withPasswords(domains, passwords)
   const changes = draftChanges(toSave, draft.saved)
   const [adding, setAdding] = useSessionState(
-    `deploy.${project.projectId}.settings.domains.adding`,
+    `deploy.${project.projectId}.settings.domains.adding${scope}`,
     false,
   )
   const [rowError, setRowError] = useState<{ index: number; message: string }>()
@@ -1490,9 +1490,9 @@ function AddDomainPanel({
   saving: boolean
   onAdd: (domain: DomainValue) => Promise<void>
 }) {
-  // Kept per project: a name half-typed for one is not the next one's.
+  // A name half-typed for staging belongs to that environment alone.
   const project = useProject()
-  const scope = `deploy.${project.projectId}.settings.domains.add`
+  const scope = `deploy.${project.projectId}.settings.domains.add${project.draftScope}`
   const [hostname, setHostname] = useSessionState(`${scope}.hostname`, "")
   const [https, setHttps] = useSessionState(`${scope}.https`, true)
   const [wantsTunnel, setTunnel] = useSessionState(`${scope}.tunnel`, false)
@@ -2375,6 +2375,7 @@ function RoutePagesForm({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
+  const { responseDrafts } = useProject()
   const { runtime } = configuration
   const draft = useSettingDraft(
     `deploy.${projectId}.settings.route-pages`,
@@ -2592,6 +2593,7 @@ function RoutePagesForm({
       {canAdmin && (
         <PageEditor
           key={`${projectId}:${environmentId}`}
+          drafts={responseDrafts}
           open={editing !== null}
           onOpenChange={(open) => !open && setEditing(null)}
           site={

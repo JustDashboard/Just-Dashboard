@@ -222,7 +222,6 @@ async function mockBackups(page: Page, existing = false, started?: Record<string
             status: "success",
             artifact: "/var/backups/app/run-8.tgz",
             sizeBytes: 1234,
-            log: "archive saved",
             trigger: "manual",
             duration: "1s",
             manifest: existing ? manifest : undefined,
@@ -230,6 +229,8 @@ async function mockBackups(page: Page, existing = false, started?: Record<string
           },
         ],
       }
+    } else if (path === "/backups/runs/8/log") {
+      result = { log: "archive saved" }
     } else if (path === "/backups/runs/8/verify-restore") {
       checks++
       verification = {

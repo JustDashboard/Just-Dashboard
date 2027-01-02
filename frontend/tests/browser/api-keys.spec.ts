@@ -5,6 +5,29 @@ import { expectTextFits } from "./text-fit"
 import { expectPressBox } from "./press-box"
 
 const rows = (page: Page) => page.locator("#keys [data-slot=choice-row]")
+const mayLeave = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })))
+
+async function chooseResult(page: Page, query: string, label: string) {
+  await page.keyboard.press("Control+k")
+  const search = page.getByRole("dialog", { name: "Command palette" })
+  const input = search.getByRole("combobox", { name: "Search dashboard" })
+  await input.fill(query)
+  await expect(search.getByRole("option", { selected: true })).toContainText(label)
+  await input.press("Enter")
+  await expect(search).toHaveCount(0)
+}
+
+async function holdKeyCreation(page: Page) {
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/tokens/", async (route) => {
+    if (route.request().method() === "POST") await wait
+    return route.fallback()
+  })
+  return release
+}
+
 async function action(page: Page, name: string, label: string) {
   await page.getByRole("button", { name: `More actions for ${name}` }).click()
   await page.getByRole("menuitem", { name: label, exact: true }).click()
@@ -401,9 +424,7 @@ test("the first key survives refresh and a dismissal attempt until the owner has
   const result = page.getByRole("dialog", { name: "Your new key" })
   const copy = result.getByRole("button", { name: "Copy key" })
   await expect(copy).toBeFocused()
-  const mayLeave = () =>
-    page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })))
-  expect(await mayLeave()).toBe(false)
+  expect(await mayLeave(page)).toBe(false)
   await page.mouse.click(4, 4)
   const stay = result.getByRole("button", { name: "Go back" })
   await expect(stay).toBeFocused()
@@ -413,10 +434,44 @@ test("the first key survives refresh and a dismissal attempt until the owner has
   await expect(copy).toBeFocused()
   await page.getByRole("button", { name: "I have saved it", exact: true }).click()
   await expect(page.getByRole("button", { name: "New key" })).toBeFocused()
-  expect(await mayLeave()).toBe(true)
+  expect(await mayLeave(page)).toBe(true)
   await page.getByRole("button", { name: "New key" }).click()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("")
   await expect(page.getByRole("dialog")).not.toContainText("vpsd_synthetic_key_101")
+})
+
+test("Search cannot navigate or run a command over the only copy of a key", async ({ page }) => {
+  const { calls } = await mockKeys(page)
+  const signOuts: string[] = []
+  page.on("request", (request) => {
+    if (request.url().includes("/auth/logout")) signOuts.push(request.url())
+  })
+  await page.goto("/account/keys")
+  await action(page, "github-actions", "Replace key")
+  await page.getByRole("button", { name: "Create replacement" }).click()
+  const result = page.getByRole("dialog", { name: "Your new key" })
+  const value = result.getByText("vpsd_synthetic_key_101", { exact: true })
+  await expect(value).toBeVisible()
+  for (const [query, label] of [
+    ["page: Sessions", "Sessions"],
+    ["command: Sign out", "Sign out"],
+  ]) {
+    await chooseResult(page, query, label)
+    await expect(page).toHaveURL(/\/account\/keys$/)
+    await expect(result.getByRole("alert")).toHaveText("Close? The API key is not shown again.")
+    await expect(value).toBeVisible()
+    const stay = result.getByRole("button", { name: "Go back" })
+    await expect(stay).toBeFocused()
+    await stay.click()
+    await expect(result.getByRole("button", { name: "Copy key" })).toBeFocused()
+  }
+  await result.getByRole("button", { name: "I have saved it" }).click()
+  await expect(result).toHaveCount(0)
+  await expect(page).toHaveURL(/\/account\/keys$/)
+  await chooseResult(page, "page: Sessions", "Sessions")
+  await expect(page).toHaveURL(/\/account\/sessions$/)
+  expect(signOuts).toEqual([])
+  expect(calls.map((call) => call.method)).toEqual(["POST"])
 })
 
 test("failed replacement keeps the old key and an editable form", async ({ page }) => {
@@ -435,21 +490,15 @@ test("failed replacement keeps the old key and an editable form", async ({ page 
   await expect(page.getByText("Could not create the key", { exact: true })).toBeVisible()
   await expect(page.getByRole("dialog", { name: "Replace API key" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Create replacement" })).toBeEnabled()
+  expect(await mayLeave(page)).toBe(true)
   await page.keyboard.press("Escape")
   expect(calls).toHaveLength(0)
   await expect(rows(page).filter({ hasText: "github-actions" })).toContainText("expires")
 })
 
-test("pending creation cannot close or submit twice", async ({ page }) => {
+test("pending creation cannot close, submit twice or leave through Search", async ({ page }) => {
   const { calls } = await mockKeys(page)
-  let release: () => void = () => {}
-  const wait = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  await page.route("**/api/v1/tokens/", async (route) => {
-    if (route.request().method() === "POST") await wait
-    return route.fallback()
-  })
+  const release = await holdKeyCreation(page)
   await page.goto("/account/keys")
   await page.getByRole("button", { name: "New key" }).click()
   await page.getByLabel("Name", { exact: true }).fill("pending key")
@@ -458,13 +507,85 @@ test("pending creation cannot close or submit twice", async ({ page }) => {
   await expect(
     page.getByRole("dialog").getByRole("radio", { name: /^Administrator/ }),
   ).toBeDisabled()
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("dialog", { name: "New API key" })).toBeVisible()
-  release()
+  try {
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog", { name: "New API key" })).toBeVisible()
+    expect(await mayLeave(page)).toBe(false)
+    await chooseResult(page, "page: Sessions", "Sessions")
+    await expect(page).toHaveURL(/\/account\/keys$/)
+    await expect(page.getByRole("button", { name: "Create key", exact: true })).toBeDisabled()
+  } finally {
+    release()
+  }
   await expect(page.getByRole("dialog", { name: "Your new key" })).toContainText(
     "vpsd_synthetic_key_101",
   )
   expect(calls).toHaveLength(1)
+})
+
+test("Back and Forward wait for key creation and acknowledgement without replacing history", async ({
+  page,
+}) => {
+  const { calls } = await mockKeys(page)
+  await page.goto("/account/sessions?entry=before")
+  await expect(page.getByText("Signed in nowhere else.")).toBeVisible()
+  await chooseResult(page, "page: API keys", "API keys")
+  await expect(rows(page)).toHaveCount(4)
+  await chooseResult(page, "page: Sessions", "Sessions")
+  await expect(page).toHaveURL(/\/account\/sessions$/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/account\/keys$/)
+  // A busy dialog gives no visible answer to Back. Wait for the browser to
+  // actually attempt the step before checking that the owner stayed mounted.
+  const traverse = (direction: "back" | "forward") =>
+    page.evaluate(
+      (direction) =>
+        new Promise<void>((resolve) => {
+          const nav = (window as typeof window & { navigation: EventTarget }).navigation
+          nav.addEventListener("navigate", () => requestAnimationFrame(() => resolve()), {
+            once: true,
+          })
+          if (direction === "back") history.back()
+          else history.forward()
+        }),
+      direction,
+    )
+  const release = await holdKeyCreation(page)
+  await page.getByRole("button", { name: "New key" }).click()
+  await page.getByLabel("Name", { exact: true }).fill("held key")
+  const create = page.getByRole("button", { name: "Create key", exact: true })
+  const directions = ["back", "forward"] as const
+  try {
+    await create.click()
+    await expect(create).toBeDisabled()
+    for (const direction of directions) {
+      await traverse(direction)
+      await expect(page).toHaveURL(/\/account\/keys$/)
+      await expect(create).toBeDisabled()
+    }
+  } finally {
+    release()
+  }
+  const result = page.getByRole("dialog", { name: "Your new key" })
+  const value = result.getByText("vpsd_synthetic_key_101", { exact: true })
+  await expect(value).toBeVisible()
+  for (const direction of directions) {
+    await traverse(direction)
+    const stay = result.getByRole("button", { name: "Go back" })
+    await expect(stay).toBeFocused()
+    await expect(page).toHaveURL(/\/account\/keys$/)
+    await expect(value).toBeVisible()
+    await stay.click()
+  }
+  await result.getByRole("button", { name: "I have saved it" }).click()
+  await expect(result).toHaveCount(0)
+  await page.goForward()
+  await expect(page).toHaveURL(/\/account\/sessions$/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/account\/keys$/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/account\/sessions\?entry=before$/)
+  expect(calls.map((call) => call.method)).toEqual(["POST"])
 })
 
 test("read-only owners can replace keys within their role but cannot delete records", async ({

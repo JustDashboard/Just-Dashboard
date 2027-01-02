@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test"
-import { mockStacks } from "./stacks-fixture"
+import { mockStacks, STACKS } from "./stacks-fixture"
+import {
+  changedElsewhere,
+  duringRefresh,
+  holdRead,
+  INTERNAL,
+  json,
+  leave,
+  open as visit,
+} from "./instant-fixture"
 import { risen } from "./risen"
 
 /**
@@ -94,10 +103,209 @@ test("a failed Stop and remove says what it could not do in words", async ({ pag
   await page.getByRole("menuitem", { name: "Stop & remove stack" }).click()
   await page.getByRole("menu").waitFor({ state: "detached" })
   const dialog = page.getByRole("dialog")
+  const stacks = await holdRead(page, "/docker/stacks/", STACKS)
   await dialog.getByPlaceholder("Type the phrase above").fill("shop")
   await dialog.getByRole("button", { name: "Stop & remove" }).click()
   await expect(toasts(page).filter({ hasText: "Could not stop and remove shop" })).toBeVisible()
   await expect(toasts(page).filter({ hasText: "Could not down" })).toHaveCount(0)
+  await expect(dialog).toContainText("Waiting for Docker")
+  await expect(dialog.getByPlaceholder("Type the phrase above")).toHaveValue("shop")
+  const retry = dialog.getByRole("button", { name: "Stop & remove" })
+  await expect(retry).toBeDisabled()
+  stacks()
+  await expect(retry).toBeEnabled()
+})
+
+test("a filtered bulk command keeps the failed stack chosen across the replacement read", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page, { failing: { monitoring: "Device busy" } })
+  await open(page)
+  await page.getByRole("button", { name: "Kind: every stack" }).click()
+  await page.getByRole("menuitemradio", { name: /^Compose projects/ }).click()
+  const failed = row(page, "monitoring")
+  await failed.getByRole("checkbox").check()
+  await row(page, "shop").getByRole("checkbox").check()
+  await bar(page).getByRole("button", { name: "Stop 2 stacks" }).click()
+  const dialog = page.getByRole("dialog")
+  const stacks = await holdRead(page, "/docker/stacks/", STACKS)
+  await dialog.getByRole("button", { name: "Stop 2" }).click()
+  await expect(dialog).toBeHidden()
+  expect(mocks.actions).toEqual(["shop/stop"])
+  await expect(page.getByRole("button", { name: "Kind: Compose projects" })).toBeVisible()
+  await expect(bar(page)).toContainText("1 stack chosen")
+  await expect(failed.getByRole("checkbox")).toBeChecked()
+  await expect(row(page, "shop").getByRole("checkbox")).not.toBeChecked()
+  const deploy = bar(page).getByRole("button", { name: "Deploy 1 stack" })
+  await expect(deploy).toBeDisabled()
+  await expect(failed.getByRole("button", { name: "Deploy", exact: true })).toBeDisabled()
+  stacks()
+  await expect(deploy).toBeEnabled()
+  await expect(failed.getByRole("checkbox")).toBeChecked()
+  await expect(page.locator("[role=row][data-chosen]")).toHaveCount(1)
+})
+
+test("a remembered stack list delays its notice but holds commands immediately", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await mockStacks(page)
+  await open(page)
+  const stop = row(page, "shop").getByRole("button", { name: "Stop", exact: true })
+  await expect(stop).toBeEnabled()
+  await leave(page)
+  const release = await holdRead(page, "/docker/stacks/", STACKS)
+  await page.clock.pauseAt(Date.now() + 2_000)
+  await visit(page, "/docker/stacks")
+  const notice = page.getByRole("status", {
+    name: "Waiting for Docker to confirm the current stacks.",
+  })
+  const checkDelay = async () => {
+    await expect(stop).toBeDisabled()
+    await page.clock.runFor(499)
+    await expect(notice).toHaveCount(0)
+    await page.clock.runFor(1)
+    await expect(notice).toBeVisible()
+  }
+  await checkDelay()
+  release()
+  await expect(stop).toBeEnabled()
+  await expect(notice).toHaveCount(0)
+  // A second read right after the first gets its own half second.
+  await duringRefresh(page, "/docker/stacks/", checkDelay)
+  await expect(stop).toBeEnabled()
+  await expect(notice).toHaveCount(0)
+})
+
+test("the list explains why stack commands are disabled when jobs are unavailable", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page)
+  const jobs = "**/api/v1/jobs/"
+  await page.route(jobs, (route) => json(route, INTERNAL, 503))
+  await open(page)
+  const shop = row(page, "shop")
+  const stop = shop.getByRole("button", { name: "Stop", exact: true })
+  const message = "Docker could not confirm running jobs."
+  const notice = page.getByRole("status").filter({ hasText: message })
+  await expect(notice).toBeVisible()
+  await risen(page)
+  const top = () => shop.evaluate((el) => el.getBoundingClientRect().top)
+  const before = await top()
+  await expect(stop).toBeDisabled()
+  await expect(stop).toHaveAccessibleDescription(message)
+  await shop.getByRole("button", { name: "More actions for shop" }).click()
+  const remove = page.getByRole("menuitem", { name: "Stop & remove stack" })
+  await expect(remove).toBeDisabled()
+  await expect(remove).toHaveAttribute("aria-description", message)
+  await page.keyboard.press("Escape")
+  await page.unroute(jobs)
+  await changedElsewhere(page, "/docker/stacks/shop/up")
+  await expect(stop).toBeEnabled()
+  await expect(notice).toBeHidden()
+  expect(await top()).toBeCloseTo(before, 0)
+  expect(mocks.actions).toEqual([])
+})
+
+test("a row command waits for running jobs even after the stacks have answered", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page)
+  await open(page)
+  await row(page, "shop").getByRole("button", { name: "Stop", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const stop = dialog.getByRole("button", { name: "Stop", exact: true })
+  await expect(stop).toBeEnabled()
+  const jobs = await holdRead(page, "/jobs/", [
+    { id: "busy", kind: "docker.compose.shop.up", target: "shop", status: "running" },
+  ])
+  await changedElsewhere(page, "/docker/stacks/shop/up")
+  await expect(dialog).toContainText("Waiting for Docker to confirm running jobs.")
+  await expect(stop).toBeDisabled()
+  jobs()
+  await expect(dialog).toContainText("Running Compose")
+  await expect(stop).toBeDisabled()
+  expect(mocks.actions).toEqual([])
+})
+
+test("a replacement stack cannot inherit the original stack’s typed name or selection", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page)
+  await open(page)
+  const shop = row(page, "shop")
+  await shop.getByRole("checkbox").check()
+  await shop.getByRole("button", { name: "More actions for shop" }).click()
+  await page.getByRole("menuitem", { name: "Stop & remove stack" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByPlaceholder("Type the phrase above").fill("shop")
+  const remove = dialog.getByRole("button", { name: "Stop & remove" })
+  await expect(remove).toBeEnabled()
+  const stacks = await holdRead(
+    page,
+    "/docker/stacks/",
+    STACKS.map((stack) =>
+      stack.name === "shop"
+        ? { ...stack, workingDir: "/srv/new-shop", configFiles: ["/srv/new-shop/compose.yaml"] }
+        : stack,
+    ),
+  )
+  await changedElsewhere(page, "/docker/stacks/shop/down")
+  await expect(remove).toBeDisabled()
+  stacks()
+  await expect(dialog).toContainText("This stack is no longer available for this command.")
+  await expect(remove).toBeDisabled()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(shop.getByRole("checkbox")).not.toBeChecked()
+  expect(mocks.actions).toEqual([])
+})
+
+test("an open row confirmation cannot restart a stack that has stopped", async ({ page }) => {
+  const mocks = await mockStacks(page)
+  await open(page)
+  await row(page, "shop").getByRole("button", { name: "Restart", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const restart = dialog.getByRole("button", { name: "Restart", exact: true })
+  await expect(restart).toBeEnabled()
+  const stacks = await holdRead(
+    page,
+    "/docker/stacks/",
+    STACKS.map((stack) =>
+      stack.name === "shop" ? { ...stack, state: "stopped", running: 0 } : stack,
+    ),
+  )
+  await changedElsewhere(page, "/docker/stacks/shop/stop")
+  await expect(restart).toBeDisabled()
+  stacks()
+  await expect(dialog).toContainText("This stack is no longer available for this command.")
+  await expect(restart).toBeDisabled()
+  expect(mocks.actions).toEqual([])
+})
+
+test("an open bulk confirmation waits and only reaches stacks that can still run it", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page)
+  await open(page)
+  for (const name of ["shop", "monitoring"]) await row(page, name).getByRole("checkbox").check()
+  await bar(page).getByRole("button", { name: "Restart 2 stacks" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("button", { name: "Restart 2" })).toBeEnabled()
+  const stacks = await holdRead(
+    page,
+    "/docker/stacks/",
+    STACKS.map((stack) => (stack.name === "shop" ? { ...stack, managed: false } : stack)),
+  )
+  await changedElsewhere(page, "/docker/stacks/shop/down")
+  await expect(dialog.getByRole("button", { name: /^Restart/ })).toBeDisabled()
+  await expect(dialog).toContainText("Waiting for Docker")
+  expect(mocks.actions).toEqual([])
+  stacks()
+  await expect(dialog).toContainText("monitoring")
+  await expect(dialog).not.toContainText("shop")
+  await dialog.getByRole("button", { name: "Restart 1" }).click()
+  await expect(dialog).toBeHidden()
+  expect(mocks.actions).toEqual(["monitoring/restart"])
 })
 
 test("a stack mid-command keeps its verbs in place and takes no second one", async ({ page }) => {

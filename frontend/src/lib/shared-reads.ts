@@ -1,4 +1,6 @@
-import { answers, mayKeep } from "@/lib/answers"
+import { answers, mayKeep, type Receipt } from "@/lib/answers"
+import { isTransient } from "@/lib/backoff"
+import { turnInputs } from "@/lib/in-turn"
 
 /**
  * One request for one question, however many components ask it at the same moment, and the answer
@@ -33,6 +35,8 @@ export type Reader = {
   /** What each address said in this round of the poll and in the one before (`sameAsBefore`). */
   said?: Said
   before?: Said
+  /** Whether the inputs to this reading still hold when it is used or remembered. */
+  receipts?: Receipt[]
 }
 
 type Said = Map<string, { text: string; value: unknown }>
@@ -40,6 +44,7 @@ type Said = Map<string, { text: string; value: unknown }>
 /** The next round of a poll begins: its answers are weighed against the last round's. */
 export function newRound(reader: Reader) {
   reader.size = 0
+  reader.receipts = []
   reader.at = undefined
   reader.before = reader.said
   reader.said = new Map()
@@ -69,24 +74,76 @@ export const readerOf = (signal: AbortSignal | null | undefined): Reader | undef
   signal ? readers.get(signal) : undefined
 
 type Flight<A> = {
-  mark: number
   left: number
+  current: () => boolean
   aboard: number
   landed: boolean
   controller: AbortController
   answer: Promise<A>
-  /** The one it set off beside, for the same address, if that one was still out. */
-  before?: Flight<A>
-  /** One that set off later has landed first: this one's answer is the older of the two. */
-  overtaken?: boolean
 }
 
 /** `send` makes the request; `path` and `query` are its own business. */
-export function createFlights<A extends { text: string; tag?: string }, Q>(
+export function createFlights<A extends { text: string; tag?: string; receipt?: Receipt }, Q>(
   send: (path: string, query: Q, signal: AbortSignal) => Promise<A>,
-  kept: Pick<typeof answers, "mark" | "keep"> = answers,
+  kept: Pick<typeof answers, "mark" | "key" | "keep" | "refused"> &
+    Partial<Pick<typeof answers, "receipt" | "transientReceipt" | "retire">> = answers,
 ) {
   const flights = new Map<string, Flight<A>>()
+  // Only identical URLs can share a request. But two URLs that write to the same cache entry
+  // (notably a refresh and an ordinary read) have to agree which answer came from the later ask.
+  type Group = { out: number; latest: number; refusal?: { left: number; error: unknown } }
+  const pending = new Map<string, Group>()
+
+  const track = <T>(
+    address: string,
+    signal: AbortSignal | undefined | null,
+    ask: () => Promise<T>,
+    remember?: (value: T, name: string, mark: number, valid: boolean) => void,
+  ) => {
+    const name = kept.key(address)
+    const session = address === "/auth/session"
+    const probe = session && !turnInputs(signal)
+    const group: Group = pending.get(name) ?? { out: 0, latest: 0 }
+    group.out++
+    pending.set(name, group)
+    const left = nextStep()
+    const mark = kept.mark(address)
+    const current = () => !signal?.aborted && mark === kept.mark(address) && left > group.latest
+    const run = async () => {
+      try {
+        const value = await ask()
+        // Attach validity at settlement. A second response can evict this answer
+        // before any of the waiting readers get their next turn.
+        if (!probe && group.refusal && group.refusal.left > left) throw group.refusal.error
+        const valid = current()
+        if (valid) group.latest = left
+        if (remember) remember(value, name, mark, valid)
+        else if (valid) {
+          const inputs = turnInputs(signal)
+          if (inputs && kept.transientReceipt) inputs.push(kept.transientReceipt(name))
+          else kept.retire?.(name)
+        } else if (!probe && group.latest > left)
+          throw new Error("The data changed while it was being read. Try again.")
+        return value
+      } catch (err) {
+        // A refusal passes older requests just as a valid answer does. A lost connection,
+        // malformed body or rate limit says nothing about what they will find.
+        const status = (err as { status?: number } | null)?.status
+        if (current() && status !== undefined && !isTransient(err)) {
+          group.latest = left
+          group.refusal = { left, error: err }
+          // useAuth decides what a refused probe means for the current
+          // account. Only withdraw this input from a pending workspace save.
+          if (session) kept.retire?.(name)
+          else kept.refused(name, { status })
+        }
+        throw err
+      } finally {
+        if (--group.out === 0) pending.delete(name)
+      }
+    }
+    return { left, current, answer: run() }
+  }
 
   const depart = (
     address: string,
@@ -94,34 +151,53 @@ export function createFlights<A extends { text: string; tag?: string }, Q>(
   ): Flight<A> => {
     const controller = new AbortController()
     const flight: Flight<A> = {
-      mark: kept.mark(),
-      left: nextStep(),
       aboard: 0,
       landed: false,
       controller,
-      answer: ask(controller.signal, () => flight),
-      before: flights.get(address),
+      ...track(
+        address,
+        controller.signal,
+        () => ask(controller.signal, () => flight),
+        (arrival, name, mark, valid) => {
+          if (!valid) {
+            arrival.receipt = { current: false }
+            return
+          }
+          const { text, tag, at } = arrival
+          if (!text || !mayKeep(address)) {
+            arrival.receipt = kept.transientReceipt?.(name)
+            return
+          }
+          kept.keep(
+            name,
+            {
+              text,
+              tag,
+              size: text.length,
+              ...(name !== address && { reads: [address] }),
+              ...(at !== undefined && { at, early: flight.aboard === 0 }),
+            },
+            mark,
+          )
+          arrival.receipt = kept.receipt?.(name, text) ?? kept.transientReceipt?.(name)
+        },
+      ),
     }
     flights.set(address, flight)
     const land = () => {
       flight.landed = true
       if (flights.get(address) === flight) flights.delete(address)
     }
-    flight.answer.then(({ text, tag, at }: A & { at?: number }) => {
-      land()
-      // Those still out from before it are slower, not newer, and may not take its place.
-      for (let one = flight.before; one; one = one.before) one.overtaken = true
-      if (text && !flight.overtaken && mayKeep(address))
-        kept.keep(
-          address,
-          { text, tag, size: text.length, ...(at && { at, early: flight.aboard === 0 }) },
-          flight.mark,
-        )
-    }, land)
+    flight.answer.then(land, land)
     return flight
   }
 
   return {
+    /** A one-off GET is never joined or kept, but its refusal also rules out an older answer. */
+    single<T>(address: string, signal: AbortSignal | undefined | null, ask: () => Promise<T>) {
+      return track(address, signal, ask).answer
+    },
+
     join(
       address: string,
       path: string,
@@ -132,7 +208,7 @@ export function createFlights<A extends { text: string; tag?: string }, Q>(
       if (signal.aborted) return Promise.reject(signal.reason)
       const under = flights.get(address)
       const flight =
-        under && under.mark === kept.mark() && under.left > since
+        under && under.current() && under.left > since
           ? under
           : depart(address, (signal) => send(path, query, signal))
       flight.aboard++
@@ -170,7 +246,11 @@ export function createFlights<A extends { text: string; tag?: string }, Q>(
         started.then(
           ({ answer, at }) => ({ ...answer, at }),
           (err) => {
-            if (flight().aboard === 0) throw err
+            if (flight().aboard === 0 || !flight().current() || !isTransient(err)) throw err
+            // A 429 with no wait has no automatic retry. Otherwise the transport honours
+            // the document's deadline, just as it does for a reader that joins later.
+            if (err?.code === "bad_response" || (err?.status === 429 && !err.retryAfterMs))
+              throw err
             return send(address, undefined as Q, signal)
           },
         ),

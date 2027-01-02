@@ -384,6 +384,7 @@ type summaryView struct {
 		ActiveState string `json:"activeState"`
 	} `json:"unit"`
 	Container *struct {
+		ID            string  `json:"id"`
 		Name          string  `json:"name"`
 		State         string  `json:"state"`
 		MemoryLimit   int64   `json:"memoryLimit"`
@@ -1061,6 +1062,99 @@ func TestPowerStartsAndStopsAUnitThroughSystemctl(t *testing.T) {
 	}
 }
 
+// A container can be recreated under the same name and on the same port
+// between the last summary and the POST. A different unit can take a port too.
+func TestPowerChecksTheReviewedTarget(t *testing.T) {
+	h := newConnHarness(t)
+	dockerPort, _ := deafPort(t)
+	hostPort, _ := deafPort(t)
+	containerID := strings.Repeat("a", 64)
+	const unit = "redis-server.service"
+	h.engine.containers = []*fakeDBContainer{{id: containerID, name: "cache", image: "redis:7-alpine", state: "running",
+		hostIP: "127.0.0.1", hostPort: dockerPort, port: 6379}}
+	h.listeners = []proxysvc.Listener{{Protocol: "tcp", Address: "127.0.0.1", Port: uint32(hostPort), PID: 812,
+		Process: "redis-server", Manager: "systemd", ManagerName: unit}}
+	h.units = []procs.Unit{{Name: unit, LoadState: "loaded", ActiveState: "active", SubState: "running"}}
+	docker := h.add("cache", dbx.DriverRedis, fmt.Sprintf("redis://127.0.0.1:%d/0", dockerPort))
+	native := h.add("native", dbx.DriverRedis, fmt.Sprintf("redis://127.0.0.1:%d/0", hostPort))
+	c := &client{t: t, h: h.s.Routes(), cookie: signIn(t, h.s)}
+	restart := func(id int64, target string, want int) {
+		t.Helper()
+		rec := c.do(http.MethodPost, pathf("/api/v1/databases/%d/power", id),
+			`{"action":"restart","expectedTarget":`+target+`}`, nil)
+		if rec.Code != want {
+			t.Fatalf("restart of %d expecting %s = %d %s, want %d", id, target, rec.Code, rec.Body.String(), want)
+		}
+		if body := rec.Body.String(); want == http.StatusConflict && (!strings.Contains(body, "power_target_changed") ||
+			strings.Contains(body, ".service") || strings.Contains(body, containerID[:12])) {
+			t.Errorf("a changed target should give a conflict without target details: %s", body)
+		}
+	}
+	box := `{"containerId":"` + containerID + `"}`
+	service := `{"unit":"` + unit + `"}`
+	if rec := do(t, h.as(auth.RoleLimited), http.MethodPost, pathf("/databases/%d/power", docker),
+		`{"action":"restart","expectedTarget":`+service+`}`); rec.Code != http.StatusForbidden {
+		t.Errorf("a target check ran before the destructive capability check: %d %s", rec.Code, rec.Body.String())
+	}
+	restart(docker, `{"containerId":"`+containerID[:63]+`b"}`, http.StatusConflict)
+	restart(native, `{"unit":"redis-other.service"}`, http.StatusConflict)
+	restart(docker, service, http.StatusConflict)
+	restart(native, box, http.StatusConflict)
+	if len(h.engine.did()) != 0 || len(h.systemctlDid()) != 0 {
+		t.Fatalf("a refused restart reached Docker or systemctl: %v %v", h.engine.did(), h.systemctlDid())
+	}
+	for _, id := range []int64{docker, native} {
+		if _, ok := h.s.dbConns.power.Load(id); ok {
+			t.Errorf("a refused restart of %d was left in flight", id)
+		}
+	}
+	var refused int
+	if err := h.s.Store.DB.QueryRow(`SELECT COUNT(*) FROM audit_log
+		WHERE action = 'database.power.restart' AND target IN ('cache', 'native') AND status = 409 AND success = 0
+		AND detail LIKE '%"reason":"power_target_changed"%' AND detail LIKE '%"refused":true%'
+		AND detail NOT LIKE '%.service%' AND detail NOT LIKE ?`, "%"+containerID[:12]+"%").Scan(&refused); err != nil || refused != 4 {
+		t.Fatalf("audited refusals = %d, want four without target details: %v", refused, err)
+	}
+
+	restart(docker, box, http.StatusOK)
+	restart(native, service, http.StatusOK)
+	if calls := h.engine.did(); !slices.Equal(calls, []string{"restart cache"}) {
+		t.Errorf("Docker was asked %v", calls)
+	}
+	if calls := h.systemctlDid(); !slices.Equal(calls, []string{"restart " + unit, "is-active " + unit}) {
+		t.Errorf("systemctl was asked %v", calls)
+	}
+}
+
+func TestPowerRejectsAmbiguousOrMalformedTargets(t *testing.T) {
+	h := newConnHarness(t)
+	admin := h.as(auth.RoleAdmin)
+	port, _ := deafPort(t)
+	containerID := strings.Repeat("a", 64)
+	h.engine.containers = []*fakeDBContainer{{id: containerID, name: "cache", image: "redis:7-alpine", state: "running",
+		hostIP: "127.0.0.1", hostPort: port, port: 6379}}
+	id := h.add("cache", dbx.DriverRedis, fmt.Sprintf("redis://127.0.0.1:%d/0", port))
+	path := pathf("/databases/%d/power", id)
+	box := `{"containerId":"` + containerID + `"}`
+	for _, target := range []string{
+		`null`, `{}`, `[]`, `{"containerId":null}`, `{"containerId":7}`, `{"containerId":""}`,
+		`{"containerId":"cache"}`, `{"containerId":"` + containerID[:12] + `"}`,
+		`{"unit":""}`, `{"unit":".service"}`, `{"unit":"redis.socket"}`, `{"unit":"-bad.service"}`, `{"unit":"secret value.service"}`,
+		`{"name":"cache"}`, `{"unit":"redis.service","containerId":"` + containerID + `"}`,
+		`{"unit":null,"containerId":"` + containerID + `"}`,
+		`{"containerId":"` + containerID + `","containerId":"` + containerID + `"}`,
+		box + `,"expectedTarget":` + box,
+	} {
+		rec := do(t, admin, http.MethodPost, path, `{"action":"restart","expectedTarget":`+target+`}`)
+		if rec.Code != http.StatusBadRequest || strings.Contains(rec.Body.String(), "secret value") {
+			t.Errorf("expectedTarget %s = %d %s, want a safe 400", target, rec.Code, rec.Body.String())
+		}
+	}
+	if calls := h.engine.did(); len(calls) != 0 {
+		t.Fatalf("a malformed request reached Docker: %v", calls)
+	}
+}
+
 // The summary says which actions it would accept, and the route holds the
 // same line: an action that is not offered for the state the server is in is
 // refused before Docker is asked.
@@ -1405,6 +1499,7 @@ type dbFleetView struct {
 		ReadOnly    bool   `json:"readOnly"`
 		Broken      bool   `json:"broken"`
 		Source      string `json:"source"`
+		ContainerID string `json:"containerId"`
 		Unit        string `json:"unit"`
 		ObjectWord  string `json:"objectWord"`
 		Bytes       int64  `json:"bytes"`
@@ -1520,6 +1615,13 @@ func TestFleetEntriesCarryTheSummarysPowerAndReach(t *testing.T) {
 			if entry.Power != summary.Power || entry.Managed != summary.Managed {
 				t.Errorf("%s: the fleet says power %+v managed=%v, the summary power %+v managed=%v",
 					name, entry.Power, entry.Managed, summary.Power, summary.Managed)
+			}
+			var containerID string
+			if summary.Container != nil {
+				containerID = summary.Container.ID
+			}
+			if entry.ContainerID != containerID || (entry.Source == "docker" && entry.ContainerID == "") {
+				t.Errorf("%s: fleet container id %q, summary %q", name, entry.ContainerID, containerID)
 			}
 			offered := entry.Power.Start || entry.Power.Stop || entry.Power.Restart
 			switch name {
@@ -2176,16 +2278,17 @@ func TestConnectErrorTakesThePasswordOutInEverySpelling(t *testing.T) {
 func TestAPingThatTimedOutDoesNotCloseThePool(t *testing.T) {
 	h := newConnHarness(t)
 	id := h.add("pooled", dbx.DriverSQLite, filepath.Join(h.s.Cfg.FileRoots[0], "pooled.db"))
-	if _, _, err := h.s.dbPool(context.Background(), id); err != nil {
+	pool, _, err := h.s.dbPool(context.Background(), id)
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, err := range []error{context.Canceled, context.DeadlineExceeded, fmt.Errorf("ping: %w", context.DeadlineExceeded)} {
-		h.s.dropPoolAfter(id, err)
+		h.s.dropPoolAfter(id, pool, err)
 		if h.s.modules.dbs.Stats(id) == nil {
 			t.Fatalf("the pool was closed because a request went away (%v)", err)
 		}
 	}
-	h.s.dropPoolAfter(id, errors.New("connection refused"))
+	h.s.dropPoolAfter(id, pool, errors.New("connection refused"))
 	if h.s.modules.dbs.Stats(id) != nil {
 		t.Error("a pool whose server refused it was kept")
 	}

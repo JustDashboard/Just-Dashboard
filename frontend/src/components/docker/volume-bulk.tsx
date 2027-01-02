@@ -5,8 +5,6 @@ import { TextLink } from "@/components/inline-link"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
-import { del } from "@/lib/api"
-import { asListed } from "@/lib/current-row"
 import { bytes, plural } from "@/lib/format"
 import { failureReason, notify } from "@/lib/toast"
 import type { VolumeDetail } from "@/lib/types"
@@ -15,16 +13,20 @@ import type { Confirm } from "@/components/confirm-dialog"
 import { paced } from "@/components/docker/container-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
 import { someNames } from "@/components/docker/containers"
+import type { VolumeReading } from "@/components/docker/volume-actions"
+import { prepareVolumeDeletion } from "@/components/docker/volume-deletion"
 import {
   deletable,
   deleteKeepsFiles,
   standing,
   storedIn,
+  volumeDeletion,
   type VolumeOwner,
 } from "@/components/docker/volumes"
 
 /** What the busy bar says: how many have gone, of how many. */
 type Busy = { done: number; total: number }
+type Remove = (volume: VolumeDetail) => Promise<unknown>
 
 /**
  * Choosing several volumes and deleting them at once: the boxes in the list,
@@ -52,7 +54,7 @@ export function useVolumeChoice({
   onDone,
 }: {
   volumes: VolumeDetail[]
-  confirm: Confirm<readonly VolumeDetail[]>
+  confirm: Confirm<VolumeReading>
   ownerOf: (volume: VolumeDetail) => VolumeOwner
   /** What the list is showing; when it changes, the choice is let go of. */
   scope: string
@@ -94,19 +96,22 @@ export function useVolumeChoice({
   const size = storedIn(chosenVolumes)
 
   const run = () => {
-    const apply = chosenVolumes
-    if (apply.length === 0 || busy) return
+    if (chosenVolumes.length === 0 || busy) return
     const started = new Set(chosen)
-    const go = async (report?: (progress: { completed: number; total: number }) => void) => {
+    const go = async (
+      apply: VolumeDetail[],
+      remove: Remove,
+      report: (progress: { completed: number; total: number }) => void,
+    ) => {
       setBusy({ done: 0, total: apply.length })
       try {
-        const failed = await deleteMany(apply, (done) => {
+        const failed = await deleteMany(apply, remove, (done) => {
           setBusy((held) => held && { ...held, done })
-          report?.({ completed: done, total: apply.length })
+          report({ completed: done, total: apply.length })
         })
         const failedNames = new Set(failed.map((f) => f.volume.name))
         handBackRef.current = {
-          ids: [...started],
+          ids: apply.map((volume) => volume.name),
           removed: true,
           verb: "delete",
           list: "volume-list",
@@ -120,9 +125,15 @@ export function useVolumeChoice({
         setBusy(undefined)
       }
     }
-    confirm((listed) => {
-      const now = apply.map((volume) => asListed(listed, volume, (one) => one.name))
-      const size = storedIn(now)
+    confirm(({ volumes, read }) => {
+      const { apply: now, skipped, replaced, comesTo } = volumeDeletion(chosenVolumes, volumes)
+      const count = plural(now.length, "volume")
+      const waiting = read.error
+        ? "Which volumes are mounted could not be read."
+        : read.loading
+          ? "Waiting for Docker to confirm which volumes are mounted."
+          : undefined
+      const size = storedIn(now.filter((volume) => !deleteKeepsFiles(volume)))
       const left = now.filter((v) => standing(v) === "down")
       // What a volume mounts from elsewhere is not deleted with it, so the
       // words about destroying go to the rest (`deleteKeepsFiles`).
@@ -137,52 +148,68 @@ export function useVolumeChoice({
         ).values(),
       ]
       return {
-        title: `Delete ${plural(apply.length, "volume")}`,
-        confirmLabel: `Delete ${apply.length}`,
-        workingLabel: `Deleting ${plural(apply.length, "volume")}…`,
-        description: (
-          <>
-            <p className="text-destructive">
-              {lost === 0 ? (
-                "Docker forgets them; what they mount keeps its files."
-              ) : (
-                <>
-                  Everything stored in {kept.length > 0 ? `${lost} of them` : "them"}
-                  {size > 0 && <> — {bytes(size)} —</>} is destroyed permanently.
-                </>
-              )}
-            </p>
-            <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
-              {now.map((v) => (
-                <li key={v.name} className="flex min-w-0 justify-between gap-3">
-                  <span className="truncate">{v.name}</span>
-                  <span className="shrink-0 text-muted-foreground">
-                    {deleteKeepsFiles(v)
-                      ? `${v.mountType} · files kept`
-                      : v.size > 0
-                        ? bytes(v.size)
-                        : "—"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {left.length > 0 && (
-              <p>
-                {left.length === now.length ? "They are" : `${left.length} of them are`} what a
-                stack left when it was taken down: deploying it again would start it empty.
+        title: now.length ? `Delete ${count}` : "Delete volumes",
+        confirmLabel: now.length ? `Delete ${now.length}` : "Delete",
+        workingLabel: `Deleting ${count}…`,
+        held: Boolean(waiting) || now.length === 0,
+        comesTo,
+        description:
+          waiting ||
+          (now.length === 0 ? (
+            skipped.join(" ")
+          ) : (
+            <>
+              <p className="text-destructive">
+                {lost === 0 ? (
+                  "Docker forgets them; what they mount keeps its files."
+                ) : (
+                  <>
+                    Everything stored in {kept.length > 0 ? `${lost} of them` : "them"}
+                    {size > 0 && <> — {bytes(size)} —</>} is destroyed permanently.
+                  </>
+                )}
               </p>
-            )}
-            {deployments.length > 0 && (
-              <DeploymentsNote
-                owners={deployments}
-                count={now.filter((v) => ownerOf(v).kind === "deployment").length}
-              />
-            )}
-          </>
-        ),
-        // `deleteMany` says how it went, failures included, and never throws.
+              {replaced.length > 0 && (
+                <p>
+                  {replaced.length === 1
+                    ? "A different volume now uses "
+                    : "Different volumes now use "}
+                  {replaced.map((v) => v.name).join(", ")}.
+                </p>
+              )}
+              <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
+                {now.map((v) => (
+                  <li key={v.name} className="flex min-w-0 justify-between gap-3">
+                    <span className="truncate">{v.name}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {deleteKeepsFiles(v)
+                        ? `${v.mountType} · files kept`
+                        : v.size > 0
+                          ? bytes(v.size)
+                          : "—"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {skipped.length > 0 && <p>{skipped.join(" ")}</p>}
+              {left.length > 0 && (
+                <p>
+                  {left.length === now.length ? "They are" : `${left.length} of them are`} what a
+                  stack left when it was taken down: deploying it again would start it empty.
+                </p>
+              )}
+              {deployments.length > 0 && (
+                <DeploymentsNote
+                  owners={deployments}
+                  count={now.filter((v) => ownerOf(v).kind === "deployment").length}
+                />
+              )}
+            </>
+          )),
         action: async (_phrase, report) => {
-          await go(({ completed, total }) =>
+          if (waiting || !now.length) return
+          const remove = await prepareVolumeDeletion(now, read.refresh, true)
+          await go(now, remove, ({ completed, total }) =>
             report({
               completed,
               total,
@@ -280,13 +307,17 @@ export function useVolumeChoice({
  * budget waited out (`paced`), and says how it went in one toast. Resolves
  * with the ones that failed; never throws.
  */
-async function deleteMany(volumes: VolumeDetail[], onProgress: (done: number) => void) {
+async function deleteMany(
+  volumes: VolumeDetail[],
+  remove: Remove,
+  onProgress: (done: number) => void,
+) {
   const failed: { volume: VolumeDetail; error: unknown }[] = []
   let done = 0
   for (const volume of volumes) {
     try {
       await paced(
-        () => del(`/docker/volumes/${encodeURIComponent(volume.name)}`),
+        () => remove(volume),
         () => {},
       )
       done++

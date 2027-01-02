@@ -339,6 +339,7 @@ export default function NetworkGatewayPage() {
         <NATSheet
           key={sheet.entry?.id ?? "new"}
           entry={sheet.entry}
+          current={currentNAT}
           links={devices}
           writable={writable}
           onOpenChange={(open) => !open && setSheet(undefined)}

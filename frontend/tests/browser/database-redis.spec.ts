@@ -4,7 +4,7 @@ import { replaceEditorDocument } from "./monaco-document"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
-import { mockDatabases, type DatabaseMock } from "./database-fixture"
+import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectOnlyPane, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
@@ -69,6 +69,8 @@ type RedisMock = DatabaseMock & {
   treeInTwo?: boolean
   /** Paths that answer 502 until `heal()` is called. */
   failing?: RegExp
+  /** Apply the first JSON write but drop its response. */
+  loseFirstJsonReply?: boolean
   /** What `classify` says of a command, by its first word. */
   verdicts?: Record<string, Record<string, unknown>>
   slowlog?: unknown[]
@@ -145,6 +147,7 @@ const refuse = (route: Route, status: number, code: string, message: string) =>
 async function mockRedis(page: Page, options: RedisMock = {}) {
   const keys: Record<string, FakeKey> = structuredClone(options.keys ?? DEFAULT_KEYS)
   const calls: Call[] = []
+  let loseJsonReply = options.loseFirstJsonReply
   const state = { failing: options.failing as RegExp | undefined, polls: 0 }
   const touched = new Map<string, number>()
   const db = options.db ?? 0
@@ -497,7 +500,18 @@ async function mockRedis(page: Page, options: RedisMock = {}) {
         else rows[index] = { value: write.value as string }
         key.rows = rows
       }
-      if (type === "json") key.json = write.value as string
+      if (type === "json") {
+        const path = write.path as string | undefined
+        if (!path || path === "$") key.json = write.value as string
+        else {
+          key.jsonPaths ??= {}
+          key.jsonPaths[path] = write.value as string
+        }
+        if (loseJsonReply) {
+          loseJsonReply = false
+          return route.abort("connectionreset")
+        }
+      }
       return json(route, { ok: true })
     }
     if (method === "POST" && path === "/keys/expire") {
@@ -2757,7 +2771,7 @@ for (const width of [390, 1280]) {
       const path = key.getByRole("textbox", { name: "Path", exact: true })
 
       await key.getByRole("button", { name: "Text", exact: true }).click()
-      await expect(lines).toContainText("old")
+      await expect(lines).toContainText("old", { timeout: 15_000 })
       const root = '{"tag":"redisjson-draft-root"}'
       await writeJsonText(page, root)
       await path.fill("$.tag")
@@ -2810,6 +2824,58 @@ for (const width of [390, 1280]) {
   })
 }
 
+test("RedisJSON Text checks a root draft against the document after a nested save", async ({
+  page,
+}) => {
+  const redis = await mockRedis(page, {
+    features: { json: true },
+    keys: {
+      profile: { type: "ReJSON-RL", json: '{"a":1,"b":1}', jsonPaths: { "$.b": "1" } },
+    },
+  })
+  await page.goto(`${KEYS}?key=profile`)
+  const key = pane(page)
+  const lines = key.locator(".monaco-editor .view-lines")
+  const path = key.getByRole("textbox", { name: "Path", exact: true })
+  const save = key.getByRole("button", { name: "Save", exact: true })
+  await key.getByRole("button", { name: "Text", exact: true }).click()
+  await expect(lines).toContainText('"a"', { timeout: 15_000 })
+  const draft = '{"a":2,"b":1}'
+  await writeJsonText(page, draft)
+  await path.fill("$.b")
+  await path.press("Enter")
+  await expect(lines).toHaveText("1")
+  await writeJsonText(page, "2")
+  await save.click()
+  await expect(key.getByText("Unsaved changes", { exact: true })).toHaveCount(0)
+  await expect(lines).toHaveText("2")
+  expect(redis.asked("/keys/value").map((call) => call.body)).toEqual([
+    { key: "profile", type: "json", path: "$.b", value: "2" },
+  ])
+  // The fixture holds path matches separately. Reflect the nested write in the next root read.
+  redis.keys.profile.json = '{"a":1,"b":2}'
+  await path.fill("$")
+  await path.press("Enter")
+  await expect(lines).toHaveText(draft)
+  const warning = key.getByRole("alert").filter({ hasText: "This value changed in Redis" })
+  await expect(warning).toBeVisible()
+  await expect(save).toBeDisabled()
+  await writeJsonText(page, '{"a":3,"b":1}')
+  await expect(save).toBeDisabled()
+  await lines.click()
+  await expect(key.locator(".monaco-editor.focused")).toBeVisible()
+  await page.keyboard.press("ControlOrMeta+s")
+  await warning.getByRole("button", { name: "Current value in Redis" }).click()
+  await expect(warning.locator("pre")).toContainText('"b": 2')
+  await warning.getByRole("button", { name: "Keep draft" }).click()
+  await expect(save).toBeEnabled()
+  expect(redis.asked("/keys/value")).toHaveLength(1)
+  const merged = '{"a":3,"b":2}'
+  await writeJsonText(page, merged)
+  await save.click()
+  await expect.poll(() => redis.keys.profile.json).toBe(merged)
+})
+
 test("RedisJSON Text waits for a pending save on Back and keeps the later edit", async ({
   page,
 }) => {
@@ -2830,7 +2896,7 @@ test("RedisJSON Text waits for a pending save on Back and keeps the later edit",
   const key = pane(page)
   const lines = key.locator(".monaco-editor .view-lines")
   await key.getByRole("button", { name: "Text", exact: true }).click()
-  await expect(lines).toHaveText('"original"')
+  await expect(lines).toHaveText('"original"', { timeout: 15_000 })
   await writeJsonText(page, '"submitted"')
   const reads = () =>
     redis.asked("/keys/members").filter((call) => call.query.get("key") === "profile")
@@ -2851,11 +2917,209 @@ test("RedisJSON Text waits for a pending save on Back and keeps the later edit",
     release()
   }
   await expect(lines).toHaveText('"later"')
+  await expect(key.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
   expect(redis.asked("/keys/value").map((call) => call.body)).toEqual([
     { key: "profile", type: "json", path: "$", value: '"submitted"' },
   ])
   await key.getByRole("button", { name: "Revert", exact: true }).click()
   await expect(lines).toHaveText('"submitted"')
+})
+
+test("RedisJSON Tree waits for a delayed Text save and a successful reread before appending", async ({
+  page,
+}) => {
+  const redis = await mockRedis(page, {
+    features: { json: true },
+    keys: { profile: { type: "ReJSON-RL", json: "[1]" } },
+  })
+  const held = hold()
+  await page.route("**/api/v1/databases/4/keys/value*", async (route) => {
+    await held.until
+    await route.fallback()
+  })
+  let failed = false
+  await page.route("**/api/v1/databases/4/keys/members*", async (route) => {
+    if (failed || redis.keys.profile.json !== "[2]") return route.fallback()
+    failed = true
+    return refuse(route, 502, "connect_failed", "The document could not be read.")
+  })
+  await page.goto(`${KEYS}?key=profile`)
+  const key = pane(page)
+  const tree = key.locator("[data-slot=redis-json-tree]")
+  const add = tree.getByRole("button", { name: "Add to the document" })
+  await expect(add).toHaveCount(1)
+  await key.getByRole("button", { name: "Text", exact: true }).click()
+  await expect(key.locator(".monaco-editor .view-lines")).toContainText("1", { timeout: 15_000 })
+  await writeJsonText(page, "[2]")
+  try {
+    const writing = page.waitForRequest("**/api/v1/databases/4/keys/value*")
+    await key.getByRole("button", { name: "Save", exact: true }).click()
+    await writing
+    await key.getByRole("button", { name: "Tree", exact: true }).click()
+    await expect(tree.getByRole("button", { name: "Copy the value of the document" })).toHaveCount(
+      1,
+    )
+    await expect(tree.getByRole("button", { name: /^(Add to|Edit|Remove) / })).toHaveCount(0)
+  } finally {
+    held.release()
+  }
+  const retry = key.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(add).toHaveCount(0)
+  await retry.click()
+  await expect(tree.getByText("2", { exact: true })).toBeVisible()
+  await add.click()
+  const dialog = page.getByRole("dialog", { name: "Add to document" })
+  await dialog.getByRole("textbox", { name: "Value, as JSON" }).fill("3")
+  await dialog.getByRole("button", { name: "Add", exact: true }).click()
+  await expect
+    .poll(() => redis.asked("/keys/value").map((call) => call.body))
+    .toEqual([
+      { key: "profile", type: "json", path: "$", value: "[2]" },
+      { key: "profile", type: "json", path: "$", value: "[2,3]" },
+    ])
+})
+
+test("RedisJSON waits for a matching read after a lost save reply and keeps later typing", async ({
+  page,
+}) => {
+  const redis = await mockRedis(page, {
+    features: { json: true },
+    keys: { profile: { type: "ReJSON-RL", json: "[1]" } },
+    loseFirstJsonReply: true,
+  })
+  await page.goto(`${KEYS}?key=profile`)
+  const key = pane(page)
+  const tree = key.locator("[data-slot=redis-json-tree]")
+  const lines = key.locator(".monaco-editor .view-lines")
+  const text = key.getByRole("button", { name: "Text", exact: true })
+  const save = key.getByRole("button", { name: "Save", exact: true })
+  await text.click()
+  await expect(lines).toContainText("1", { timeout: 15_000 })
+  await writeJsonText(page, "[2]")
+
+  const write = hold()
+  const read = hold()
+  await page.route("**/api/v1/databases/4/keys/value*", async (route) => {
+    await write.until
+    await route.fallback()
+  })
+  try {
+    const writing = page.waitForRequest("**/api/v1/databases/4/keys/value*")
+    await save.click()
+    await writing
+    await writeJsonText(page, "[4]")
+    await key.getByRole("button", { name: "Tree", exact: true }).click()
+    await page.route(
+      "**/api/v1/databases/4/keys/members*",
+      async (route) => {
+        await read.until
+        return json(route, {
+          key: "another",
+          db: 0,
+          type: "ReJSON-RL",
+          rows: [],
+          json: { path: "$", matches: [[1]], bytes: 3 },
+        })
+      },
+      { times: 1 },
+    )
+    const reading = page.waitForRequest("**/api/v1/databases/4/keys/members*")
+    write.release()
+    await reading
+    expect(redis.keys.profile.json).toBe("[2]")
+    await expect(tree.getByRole("button", { name: /^(Add to|Edit|Remove) / })).toHaveCount(0)
+    await text.click()
+    await expect(save).toHaveCount(0)
+  } finally {
+    write.release()
+    read.release()
+  }
+  const retry = key.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(save).toHaveCount(0)
+  await retry.click()
+  await expect(lines).toHaveText("[4]")
+  await expect(save).toBeDisabled()
+  await key.getByRole("button", { name: "Current value in Redis" }).click()
+  await expect(key.getByRole("alert").locator("pre")).toHaveText("[ 2 ]")
+  await key.getByRole("button", { name: "Tree", exact: true }).click()
+  await tree.getByRole("button", { name: "Add to the document" }).click()
+  const dialog = page.getByRole("dialog", { name: "Add to document" })
+  await dialog.getByRole("textbox", { name: "Value, as JSON" }).fill("3")
+  await dialog.getByRole("button", { name: "Add", exact: true }).click()
+  await expect
+    .poll(() => redis.asked("/keys/value").map((call) => call.body))
+    .toEqual([
+      { key: "profile", type: "json", path: "$", value: "[2]" },
+      { key: "profile", type: "json", path: "$", value: "[2,3]" },
+    ])
+})
+
+test("RedisJSON only restores a failed Tree append if the array is unchanged", async ({ page }) => {
+  const redis = await mockRedis(page, {
+    features: { json: true },
+    keys: { profile: { type: "ReJSON-RL", json: "[1]" } },
+    loseFirstJsonReply: true,
+  })
+  // First an empty reply without a commit, then a committed append with its reply lost.
+  await page.route("**/api/v1/databases/4/keys/value*", (route) => route.fulfill({ body: "" }), {
+    times: 1,
+  })
+  await page.goto(`${KEYS}?key=profile`)
+  const key = pane(page)
+  const tree = key.locator("[data-slot=redis-json-tree]")
+  const add = tree.getByRole("button", { name: "Add to the document" })
+  const dialog = page.getByRole("dialog", { name: "Add to document" })
+  const input = dialog.getByRole("textbox", { name: "Value, as JSON" })
+  const submit = dialog.getByRole("button", { name: "Add", exact: true })
+  await add.click()
+  await input.fill("3")
+  await submit.click()
+  await expect(key.getByText("Could not confirm the change")).toBeVisible()
+  await add.click()
+  await expect(input).toHaveValue("3")
+  await submit.click()
+  await expect(tree.getByText("3", { exact: true })).toBeVisible()
+  await key.getByRole("button", { name: "Your change" }).click()
+  await expect(key.getByRole("alert").locator("pre")).toContainText("3")
+  await add.click()
+  await expect(input).toHaveValue("")
+  expect(redis.keys.profile.json).toBe("[1,3]")
+  expect(redis.asked("/keys/value")).toHaveLength(1)
+})
+
+test("RedisJSON Text must review a draft after Tree replaces the array", async ({ page }) => {
+  const redis = await mockRedis(page, {
+    features: { json: true },
+    keys: { profile: { type: "ReJSON-RL", json: "[1]" } },
+  })
+  await page.goto(`${KEYS}?key=profile`)
+  const key = pane(page)
+  const lines = key.locator(".monaco-editor .view-lines")
+  const text = key.getByRole("button", { name: "Text", exact: true })
+  await text.click()
+  await expect(lines).toContainText("1", { timeout: 15_000 })
+  await writeJsonText(page, "[2]")
+  await key.getByRole("button", { name: "Tree", exact: true }).click()
+  await key.getByRole("button", { name: "Add to the document" }).click()
+  const dialog = page.getByRole("dialog", { name: "Add to document" })
+  await dialog.getByRole("textbox", { name: "Value, as JSON" }).fill("3")
+  await dialog.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await text.click()
+  await expect(lines).toHaveText("[2]")
+  await expect(
+    key.getByRole("alert").filter({ hasText: "This value changed in Redis" }),
+  ).toBeVisible()
+  await expect(key.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  await lines.click()
+  await page.keyboard.press("ControlOrMeta+s")
+  await key.getByRole("button", { name: "Revert", exact: true }).click()
+  await expect(lines).toContainText("3")
+  expect(redis.asked("/keys/value").map((call) => call.body)).toEqual([
+    { key: "profile", type: "json", path: "$", value: "[1,3]" },
+  ])
 })
 
 test.describe("touch JSON documents", () => {

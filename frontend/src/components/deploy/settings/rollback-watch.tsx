@@ -5,7 +5,7 @@ import { ApiError, get, put } from "@/lib/api"
 import { Answered } from "@/components/answered"
 import { notify } from "@/lib/toast"
 import { earliest, markOf } from "@/hooks/poll-reading"
-import { useAuth } from "@/hooks/use-auth"
+import { useAuth, useReadSession } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { RollbackPolicy, RollbackWatchResponse } from "@/lib/types"
 import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
@@ -22,6 +22,7 @@ import {
   skewLine,
 } from "@/components/deploy/rollback-watch-model"
 import { draftChanges, useSettingDraft } from "@/components/deploy/settings/use-configuration"
+import { freshPolicy } from "@/components/deploy/settings/fresh-policy"
 import {
   SettingForm,
   SettingSection,
@@ -34,11 +35,29 @@ type PolicyDraft = {
   keepWarm: boolean
   automatic: boolean
   windowMinutes: string
+  /** Keep the exact saved value when comparing the rounded field with the server. */
+  windowSeconds: number
   errorRateMargin: string
   latencyFactor: string
   minRequests: string
   /** The plan's `runtime.skewProtection`, saved with the plan. */
   skewProtection: boolean
+}
+
+/** A missing term must never populate the form from the defaults used to size its skeleton. */
+function checkedReading(reading: RollbackWatchResponse) {
+  const policy = reading?.policy
+  if (
+    !policy ||
+    typeof policy.keepWarm !== "boolean" ||
+    typeof policy.automatic !== "boolean" ||
+    !Number.isSafeInteger(policy.windowSeconds) ||
+    !Number.isFinite(policy.errorRateMargin) ||
+    !Number.isFinite(policy.latencyFactor) ||
+    !Number.isSafeInteger(policy.minRequests)
+  )
+    throw new Error("The server did not return all the rollback terms.")
+  return reading
 }
 
 function draftOf(policy: RollbackPolicy, skewProtection: boolean): PolicyDraft {
@@ -47,6 +66,7 @@ function draftOf(policy: RollbackPolicy, skewProtection: boolean): PolicyDraft {
     keepWarm: policy.keepWarm,
     automatic: policy.automatic,
     windowMinutes: String(Math.max(1, Math.round(policy.windowSeconds / 60))),
+    windowSeconds: policy.windowSeconds,
     errorRateMargin: String(policy.errorRateMargin),
     latencyFactor: String(policy.latencyFactor),
     minRequests: String(policy.minRequests),
@@ -75,13 +95,16 @@ function problemsOf(draft: PolicyDraft) {
   }
 }
 
-function policyOf(draft: PolicyDraft): RollbackPolicy | string {
+function policyOf(draft: PolicyDraft, saved: PolicyDraft): RollbackPolicy | string {
   const problem = Object.values(problemsOf(draft)).find(Boolean)
   if (problem) return problem
   return {
     keepWarm: draft.keepWarm,
     automatic: draft.keepWarm && draft.automatic,
-    windowSeconds: Number(draft.windowMinutes) * 60,
+    windowSeconds:
+      draft.windowMinutes === saved.windowMinutes
+        ? saved.windowSeconds
+        : Number(draft.windowMinutes) * 60,
     errorRateMargin: Number(draft.errorRateMargin),
     latencyFactor: Number(draft.latencyFactor),
     minRequests: Number(draft.minRequests),
@@ -150,10 +173,12 @@ export function RollbackWatchForm({
   }
 }) {
   const { can } = useAuth()
+  const session = useReadSession()
   const canEdit = can("system.admin")
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const read = usePoll(
-    (signal) => get<RollbackWatchResponse>(`${base}/rollback-watch`, undefined, signal),
+    (signal) =>
+      get<RollbackWatchResponse>(`${base}/rollback-watch`, undefined, signal).then(checkedReading),
     60000,
     [base],
   )
@@ -175,7 +200,7 @@ export function RollbackWatchForm({
   const value = draft.value
   const patch = (next: Partial<PolicyDraft>) => draft.set({ ...value, ...next })
   const [error, setError] = useState<string>()
-  const parsed = policyOf(value)
+  const parsed = policyOf(value, draft.saved)
   const problems = problemsOf(value)
   const invalid = typeof parsed === "string"
   // A value out of bounds is said under its field, and the head keeps the
@@ -195,6 +220,7 @@ export function RollbackWatchForm({
     try {
       await draft.send(
         async (landed) => {
+          session.throwIfAborted()
           const { skewProtection } = value
           let now = draft.saved
           if (skewProtection !== now.skewProtection) {
@@ -203,11 +229,20 @@ export function RollbackWatchForm({
             now = { ...now, skewProtection }
             landed(now, now)
           }
-          if (draftChanges(value, now) > 0)
+          if (draftChanges(value, now) > 0) {
+            const path = `${base}/rollback-policy`
+            await freshPolicy<RollbackWatchResponse>(
+              `${base}/rollback-watch`,
+              now,
+              (answer) =>
+                answer.preview ? undefined : draftOf(checkedReading(answer).policy, skewProtection),
+              { writePath: path, session },
+            )
             now = draftOf(
-              await put<RollbackPolicy>(`${base}/rollback-policy`, parsed),
+              await put<RollbackPolicy>(path, parsed, { signal: session }),
               skewProtection,
             )
+          }
           return now
         },
         { inParts: true },

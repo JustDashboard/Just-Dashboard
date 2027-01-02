@@ -129,6 +129,13 @@ async function mockEncryption(
     (url) => url.pathname === "/api/v1/backups/2/runs",
     (route) => json(route, { runs: sealedRuns, running: false }),
   )
+  await page.route(
+    (url) => /^\/api\/v1\/backups\/runs\/\d+\/log$/.test(url.pathname),
+    (route) => {
+      const id = Number(route.request().url().split("/").at(-2))
+      return json(route, { log: sealedRuns.find((run) => run.id === id)?.log ?? "" })
+    },
+  )
   return state
 }
 

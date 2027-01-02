@@ -14,12 +14,20 @@ The host itself and the people on it: packages, system users, roles, keys and th
 - **Package actions → Operations** shows running and completed jobs, including upgrades requested by a connected Just Hub with permission to install updates.
 - On a phone with recent operations, **Operations** opens a full screen. Choose a job to reopen its console or tap **Back** to return to **Package actions**.
 - In **System users**, open an account and select an SSH key’s name or **No label** to inspect its fingerprint, file and restrictions. The key’s menu holds **Copy public key** and any changes you can make. **Label and restrictions** names the account it edits and asks before losing what you entered. **Give to other accounts** shows the fingerprint before you choose recipients. If some copies fail, only those accounts stay selected for retry.
+- Under **Root access**, a change to the account or its sudo rule stops the save. Review the
+  current rule before trying again. An empty command list allows every command when sudo is on.
 - An audit log of every change and the panel's own settings
 - On a phone, tap **Groups and defaults** in **System users** to choose **Groups** or
   **Account defaults** from a full-screen list.
 - In **System users**, you can move between views of an account or group with edits in
   progress. If a link or **Search** would leave the page, **Keep editing** lets you stay.
-  This also works in **Account defaults**
+  This also works in **Account defaults** and when you open **Terminal** or **Files** from
+  an account.
+- When you rename a system user, **Save** first applies changes to password rules and limits
+  under the current username. The fields stay locked while the changes are saving. If either
+  change fails, the account keeps its name and your unsaved edits stay open for another try.
+- Limits belong to the **Account number**. Save a new number first, then review and edit
+  its limits. If you edit both together, **Save** waits until you undo one of those edits.
 - Address, certificate, allowlist and ports applied with automatic rollback
 - One-click self-update with signed release tags, digest-pinned prebuilt images, release notes and automatic rollback if the new version fails to start. Version shows the path to the pre-update database copy or a warning if it failed
 

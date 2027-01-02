@@ -327,6 +327,7 @@ func diskAlertReading(rule hostAlertRule, mounts []hostMount, at time.Time, inte
 // gathered beyond the listing.
 type hostContainer struct {
 	ID, Name, State, Health string
+	HealthUnknown           bool
 	Labels                  map[string]string
 	// RecentRestarts is how many times Docker restarted it, by its restart
 	// policy, over the last hostRestartWindow, as the passes counted.
@@ -400,7 +401,7 @@ func (s *Server) observeHostContainers(ctx context.Context, a *hostAlerts, now t
 	}
 	read, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	list, err := s.modules.docker.ListContainers(read, true)
+	list, err := s.backgroundContainers(read)
 	if err != nil {
 		return nil, false
 	}
@@ -423,6 +424,7 @@ func (s *Server) observeHostContainers(ctx context.Context, a *hostAlerts, now t
 		switch ct.State {
 		case "running":
 			delete(a.exits, ct.ID)
+			item.HealthUnknown = unknownContainerHealth(&ct)
 			// A container not inspected has no restart count to compare.
 			if ct.Inspected {
 				item.RecentRestarts = a.noteRestarts(ct.ID, ct.Restarts, now)
@@ -553,8 +555,9 @@ func containerAlertReading(rule hostAlertRule, list []hostContainer, listed bool
 				fire("It is running, but its health check reports it unhealthy.")
 			case ct.RecentRestarts >= hostRestartLoop:
 				fire(withKernelLine(fmt.Sprintf("Docker restarted it %d times in the last %d min; it keeps crashing.", ct.RecentRestarts, int(hostRestartWindow.Minutes())), ct))
-			case ct.RecentRestarts > 0:
-				// One or two restarts: not a loop yet, and not over either.
+			case ct.HealthUnknown || ct.RecentRestarts > 0:
+				// Neither a missing inspection nor a possible restart loop
+				// establishes that a previously down container recovered.
 				reading.Unknown[subject] = true
 			case ct.Health == "healthy":
 				fine("It is running and healthy.")

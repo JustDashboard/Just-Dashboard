@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -161,6 +163,35 @@ func TestPrivsepRefusalIsTheMachineNotTheConfig(t *testing.T) {
 		if got := privsepRe.MatchString(msg); got != want {
 			t.Errorf("%s: privsep=%v for %q", distro, got, msg)
 		}
+	}
+}
+
+func TestSharedSSHDReadRetriesAfterPrivsepRepair(t *testing.T) {
+	root := writeHost(t, map[string]string{"/etc/ssh/sshd_config": "Port 22\n"})
+	bin := hostexectest.Tools(t, map[string]string{
+		"sshd": `echo "sshd $*" >> "$PATH/asked"
+if [ ! -e "$PATH/repaired" ]; then
+  echo 'Missing privilege separation directory: /run/sshd' >&2
+  exit 255
+fi
+echo 'port 2222'`,
+		"mkdir": `echo "mkdir $*" >> "$PATH/asked"
+[ "$*" = "-p -m 0755 /run/sshd" ] || exit 1
+: > "$PATH/repaired"`,
+	})
+	oldBin, oldSocket := sshdBinary, readSSHSocket
+	sshdBinary = func() (string, bool) { return "sshd", true }
+	readSSHSocket = func(context.Context) SSHSocket { return SSHSocket{} }
+	t.Cleanup(func() { sshdBinary, readSSHSocket = oldBin, oldSocket })
+	for range 2 {
+		cfg := readSSHD(hostexec.WithSharedReads(t.Context()), sshHost{root: root}, false)
+		if cfg.Invalid != "" || cfg.Source != "sshd -T" || strings.Join(cfg.Ports, " ") != "2222" {
+			t.Fatalf("source = %q, ports = %v, invalid = %q", cfg.Source, cfg.Ports, cfg.Invalid)
+		}
+	}
+	asked, err := os.ReadFile(filepath.Join(bin, "asked"))
+	if err != nil || string(asked) != "sshd -T\nmkdir -p -m 0755 /run/sshd\nsshd -T\n" {
+		t.Fatalf("host calls = %q, %v", asked, err)
 	}
 }
 

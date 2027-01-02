@@ -164,9 +164,12 @@ type readOnlyError struct{ reason string }
 func (e *readOnlyError) Error() string { return ErrReadOnly.Error() + ": " + e.reason }
 func (e *readOnlyError) Unwrap() error { return ErrReadOnly }
 
-// Activity reads ufw's own status line.
+// Activity reads ufw's own status line. It asks for the numbered listing,
+// which opens with the same line as the plain one, because that is what Status
+// reads next: ufw is a script that starts seven more programs each time, and
+// one run answers both for a page (UFWStatus).
 func (ufwBackend) Activity(ctx context.Context) (string, string) {
-	out, err := run(ctx, "ufw", "status")
+	out, err := UFWStatus(ctx, run, "numbered")
 	for _, line := range strings.Split(out, "\n") {
 		if state, ok := strings.CutPrefix(strings.TrimSpace(line), "Status:"); ok {
 			if strings.TrimSpace(state) == "active" {

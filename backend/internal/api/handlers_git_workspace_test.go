@@ -86,6 +86,76 @@ func TestGitWorkspaceRoutesAcceptAmendAndValidateCloneOptions(t *testing.T) {
 	}
 }
 
+func TestGitWritesCheckTheReviewedCheckoutUnderTheMutationLock(t *testing.T) {
+	c, _, _, repo := gitFixture(t)
+	version := func() string {
+		t.Helper()
+		w := c.do(http.MethodGet, gitPath("/api/v1/git/status", repo), "", nil)
+		var st struct{ CheckoutVersion string }
+		if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil || st.CheckoutVersion == "" {
+			t.Fatalf("status: %d %s", w.Code, w.Body.String())
+		}
+		return st.CheckoutVersion
+	}
+	checked := version()
+	if err := os.WriteFile(repo+"/a.txt", []byte("new work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{
+		"stage", "unstage", "patch/stage", "push", "operation/abort", "operation/continue",
+		"stash", "stash/pop", "stash/apply",
+	} {
+		w := c.do(http.MethodPost, gitPath("/api/v1/git/"+action, repo, "expectedCheckout", checked), "{}", nil)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "checkout_changed") {
+			t.Fatalf("%s accepted a stale status: %d %s", action, w.Code, w.Body.String())
+		}
+	}
+	w := c.do(http.MethodPost, gitPath("/api/v1/git/stage", repo, "expectedCheckout", version()), `{"files":["a.txt"]}`, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("checked stage: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestGitStashPreviewAndWritesCheckTheListedSHA(t *testing.T) {
+	c, _, _, repo := gitFixture(t)
+	stash := func(work string) string {
+		t.Helper()
+		if err := os.WriteFile(repo+"/a.txt", []byte(work+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		w := c.do(http.MethodPost, gitPath("/api/v1/git/stash", repo), "{}", nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("stash: %d %s", w.Code, w.Body.String())
+		}
+		w = c.do(http.MethodGet, gitPath("/api/v1/git/stashes", repo), "", nil)
+		var list []struct{ SHA string }
+		if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list) == 0 || list[0].SHA == "" {
+			t.Fatalf("stashes: %d %s", w.Code, w.Body.String())
+		}
+		return list[0].SHA
+	}
+	parked := stash("parked work")
+	stash("other work")
+	for _, action := range []string{"diff", "apply", "pop", "drop"} {
+		method, body := http.MethodPost, `{"index":0}`
+		if action == "diff" {
+			method, body = http.MethodGet, ""
+		}
+		w := c.do(method, gitPath("/api/v1/git/stash/"+action, repo, "index", "0", "sha", parked), body, nil)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "stash_changed") {
+			t.Fatalf("%s accepted a reused position: %d %s", action, w.Code, w.Body.String())
+		}
+	}
+	w := c.do(http.MethodGet, gitPath("/api/v1/git/stash/diff", repo, "index", "1", "sha", parked), "", nil)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "+parked work") {
+		t.Fatalf("preview: %d %s", w.Code, w.Body.String())
+	}
+	w = c.do(http.MethodPost, gitPath("/api/v1/git/stash/drop", repo, "sha", parked), `{"index":1}`, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("drop: %d %s", w.Code, w.Body.String())
+	}
+}
+
 // The remote change takes the address the caller read as `from`, and leaves a
 // remote whose configured address is another alone (gitx.SetRemoteURL).
 func TestGitRemoteUpdateHoldsToTheAddressRead(t *testing.T) {

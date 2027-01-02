@@ -16,6 +16,7 @@ import { risen, stillFrame } from "./risen"
 import { watchGitPane } from "./git-layout"
 import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
+import { duringRefresh } from "./instant-fixture"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -236,6 +237,12 @@ test.describe("the frame", () => {
     await page.goBack()
     await expect(page).toHaveURL(/\?account=1&tab=pulls$/)
     await expect(views.getByRole("tab", { name: "Pull requests" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await page.goForward()
+    await expect(page).toHaveURL(/\?account=1&tab=commits$/)
+    await expect(views.getByRole("tab", { name: "Commits" })).toHaveAttribute(
       "aria-selected",
       "true",
     )
@@ -2314,12 +2321,54 @@ test.describe("access", () => {
       .toMatchObject({ path: "/collaborators/lee-new" })
   })
 
+  test("Refresh retries a failed account lookup before allowing collaborator changes", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    const pending = Promise.withResolvers<void>()
+    let reads = 0
+    await page.route("**/api/v1/github/connections", async (route) => {
+      if (++reads === 1) return apiError(route, 500, "internal", "Could not read the accounts.")
+      await pending.promise
+      await route.fallback()
+    })
+    const failed = page.waitForResponse("**/api/v1/github/connections")
+    await page.goto(ACCESS)
+    expect((await failed).status()).toBe(500)
+    const people = page.locator("[data-slot=github-collaborators]")
+    const actions = people.getByRole("button", { name: "More actions for mira-dev" })
+    await expect(people.getByRole("listitem")).toHaveCount(2)
+    await expect(people.getByRole("combobox")).toHaveCount(0)
+    await actions.click()
+    await expect(page.getByRole("menuitem", { name: "Open on GitHub" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: /Remove/ })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+
+    try {
+      await page.keyboard.press("F5")
+      await expect.poll(() => reads).toBe(2)
+      await expect(people.getByRole("listitem")).toHaveCount(2)
+      await expect(people.getByRole("combobox")).toHaveCount(0)
+    } finally {
+      pending.resolve()
+    }
+    await expect(people.locator("[data-login=mira-dev]")).toContainText("you")
+    await expect(people.getByRole("combobox", { name: "Role of mira-dev" })).toBeVisible()
+    await actions.click()
+    await expect(page.getByRole("menuitem", { name: "Remove yourself" })).toBeVisible()
+  })
+
   test("your own row asks first before a role change takes your own access", async ({ page }) => {
     const mock = await mockGitHubRepo(page)
     await page.goto(ACCESS)
     const people = page.locator("[data-slot=github-collaborators]")
     await expect(people.locator("[data-login=mira-dev]")).toContainText("you")
     await expect(people.locator("[data-login=sam-k]")).not.toContainText("you")
+    await duringRefresh(page, "/github/connections", async () => {
+      await expect(people.locator("[data-login=mira-dev]")).toBeVisible()
+      await expect(people.getByRole("combobox")).toHaveCount(0)
+    })
     await people.getByRole("combobox", { name: "Role of mira-dev" }).click()
     await page.getByRole("option", { name: "Write" }).click()
     const dialog = page.getByRole("dialog", { name: "Make your own role Write" })
@@ -2465,7 +2514,7 @@ test.describe("Pull requests and Issues", () => {
     await expect(detail.getByRole("heading", { name: "#37 Move to Go 1.26" })).toBeVisible()
   })
 
-  test("a request opened by its address is read with its checks and reviews, and merged with the sha shown", async ({
+  test("a request opened by its address is read with its checks and reviews, and merged with the target shown", async ({
     page,
   }) => {
     const mock = await mockGitHubRepo(page)
@@ -2504,6 +2553,8 @@ test.describe("Pull requests and Issues", () => {
     await expect(dialog).toBeHidden()
     expect(mock.calls.find((c) => c.path === "/pulls/42/merge")?.body).toEqual({
       method: "squash",
+      repository: "northwind/api",
+      base: "main",
       sha: HEAD_SHA,
     })
   })
@@ -3949,6 +4000,43 @@ test.describe("GitHub issue and pull headings on touch", () => {
       },
     )
   }
+})
+
+test("a settled pull retargeted at the same commit needs a new review after the server refuses it", async ({
+  page,
+}) => {
+  await mockGitHubRepo(page)
+  let base = "release"
+  const submissions: unknown[] = []
+  await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, (route) => {
+    const pull = pullDetail(42)!
+    return json(route, { ...pull, base: { ...pull.base, ref: base }, mergeable: true })
+  })
+  await page.route("**/repos/northwind/api/pulls/42/merge", (route) => {
+    submissions.push(route.request().postDataJSON())
+    return apiError(route, 409, "pull_request_changed", "Review the new base.")
+  })
+  await page.goto(API + "&tab=pulls&pull=42")
+  const pane = page.locator("[data-slot=github-detail-pane]")
+  const open = pane.getByRole("button", { name: "Merge", exact: true })
+  await open.click()
+  const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog).toContainText("into release")
+  base = "main"
+  const confirm = dialog.getByRole("button", { name: "Merge", exact: true })
+  await confirm.click()
+  await expect(dialog).toContainText("This request changed")
+  await expect(confirm).toBeDisabled()
+  await expect(dialog).toContainText("into release")
+  await expect(dialog).toContainText(HEAD_SHA)
+  expect(submissions).toEqual([
+    { method: "squash", repository: "northwind/api", base: "release", sha: HEAD_SHA },
+  ])
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(pane.locator("[data-slot=github-pull-facts]")).toContainText("into main")
+  await open.click()
+  await expect(dialog).toContainText("into main")
+  await expect(confirm).toBeEnabled()
 })
 
 test("a late push cannot silently retarget a merge on the first row", async ({ page }) => {

@@ -71,16 +71,108 @@ func TestResolveRejectsNonRepo(t *testing.T) {
 
 // A remote may carry a token; it is rendered on a list page, so it is scrubbed.
 func TestScrubRemote(t *testing.T) {
+	if AuditRemote("not an address with a fixture-secret") != "" {
+		t.Fatal("an invalid clone address reached the audit log")
+	}
 	cases := map[string]string{
-		"https://user:ghp_secrettoken@github.com/a/b.git": "https://***@github.com/a/b.git",
-		"https://github.com/a/b.git":                      "https://github.com/a/b.git",
-		"git@github.com:a/b.git":                          "git@github.com:a/b.git",
-		"":                                                "",
+		"https://user:ghp_secrettoken@github.com/a/b.git":          "https://***@github.com/a/b.git",
+		"https://user:token@mirror.test/cache/@github.com/a/b.git": "https://***@mirror.test/cache/@github.com/a/b.git",
+		"https://mirror.test/cache/@github.com/a/b.git":            "https://mirror.test/cache/@github.com/a/b.git",
+		"https://mirror.test/a/b?mirror=@github.com/a/b.git":       "https://mirror.test/a/b",
+		"https://mirror.test/a/b.git?access_token=secret#more":     "https://mirror.test/a/b.git",
+		"https://token@mirror.test/a/b.git#token=secret":           "https://***@mirror.test/a/b.git",
+		"https://mirror.test/a/b.git#secret":                       "https://mirror.test/a/b.git",
+		"ssh://git@mirror.test:2222/a/@github.com/b.git":           "ssh://***@mirror.test:2222/a/@github.com/b.git",
+		"https://secret@mirror.test:bad-port/a/b.git":              "***",
+		"https://github.com/a/b.git":                               "https://github.com/a/b.git",
+		"git@github.com:a/b.git":                                   "git@github.com:a/b.git",
+		"":                                                         "",
 	}
 	for in, want := range cases {
 		if got := scrubRemote(in); got != want {
 			t.Errorf("scrubRemote(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestRemoteCredentialsStayOffDisplayAndTransportFailures(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir, git := tempRepo(t)
+	ctx := t.Context()
+	s := New([]string{dir})
+	const fetch = "https://example.invalid/owner/repo.git?access_token=fixture-query#fixture-fragment"
+	const push = "https://user:fixture-password@example.invalid/owner/repo.git?token=fixture-push#fixture-tail"
+	const shown = "https://example.invalid/owner/repo.git"
+	const masked = "https://***@example.invalid/owner/repo.git"
+	added, err := s.AddRemote(ctx, dir, "origin", fetch)
+	if err != nil || added.Command != "git remote add origin "+shown {
+		t.Fatalf("add remote = %+v, %v", added, err)
+	}
+	git("remote", "set-url", "--push", "origin", push)
+	summary, err := s.Summary(ctx, dir)
+	if err != nil || summary.Remote != shown {
+		t.Fatalf("summary = %+v, %v", summary, err)
+	}
+	remotes, err := s.Remotes(ctx, dir)
+	if err != nil || len(remotes) != 1 || remotes[0].FetchURL != shown || remotes[0].PushURL != masked {
+		t.Fatalf("remotes = %+v, %v", remotes, err)
+	}
+	target := s.PullPushTarget(ctx, dir, "main", func(address string) bool { return address == push || address == fetch })
+	if target == nil || s.OriginURL(ctx, dir) != fetch {
+		t.Fatal("display redaction changed the actual transport addresses")
+	}
+
+	// A real Git subprocess, with a local transport that echoes the entire
+	// address on failure. Different Git versions redact different parts.
+	helpers := t.TempDir()
+	const refusal = "fixture transport refused"
+	if err := os.WriteFile(filepath.Join(helpers, "git-remote-https"), []byte(`#!/bin/sh
+printf "fixture transport refused '%s'\n" "$2" >&2
+exit 1
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_EXEC_PATH", helpers)
+	t.Setenv("GIT_ALLOW_PROTOCOL", "https")
+	check := func(message string) {
+		t.Helper()
+		if !strings.Contains(message, refusal) || strings.Contains(message, "fixture-") || strings.ContainsAny(message, "?#") {
+			t.Fatalf("missing diagnostic or leaked credential: %q", message)
+		}
+	}
+	for _, action := range []func(context.Context, string) (*Result, error){s.Push, s.Pull} {
+		result, err := action(ctx, dir)
+		if err == nil || result == nil || result.OK {
+			t.Fatalf("unexpected success: %+v, %v", result, err)
+		}
+		check(result.Output)
+		check(err.Error())
+	}
+	if _, err := s.PushPullBranch(ctx, dir, target, ""); err == nil {
+		t.Fatal("publication unexpectedly succeeded")
+	} else {
+		check(err.Error())
+	}
+	plan, err := s.PrepareClone(dir, push, "", CloneOptions{})
+	if err != nil || plan.Command() != "git clone -- "+masked+" repo" || plan.URL != push {
+		t.Fatalf("clone plan did not separate the display address from the transport: %v", err)
+	}
+	// Some versions of Git append their own fatal line after the helper's
+	// refusal. The console keeps both, and the job ends with the last one.
+	var output strings.Builder
+	var last string
+	err = s.CloneStreaming(ctx, plan, nil, func(stream, line string) {
+		output.WriteString(line)
+		if stream == "stderr" && strings.TrimSpace(line) != "" {
+			last = strings.TrimSpace(line)
+		}
+	})
+	if err == nil {
+		t.Fatal("clone unexpectedly succeeded")
+	}
+	check(output.String())
+	if last == "" || err.Error() != "git clone failed: "+last {
+		t.Fatalf("clone error = %q, want the last redacted diagnostic %q", err, last)
 	}
 }
 
@@ -796,32 +888,106 @@ func TestReviewedPullChecksBothTipsAndOnePushDestination(t *testing.T) {
 	base := strings.TrimSpace(git("rev-parse", "HEAD"))
 	git("remote", "add", "origin", "https://example.invalid/source/repo.git")
 	git("update-ref", "refs/remotes/origin/main", base)
-	if s.PullTipsMatch(ctx, dir, "origin/main", base, base) {
+	matches := func(address string) bool {
+		return address == "https://example.invalid/source/repo.git" || address == "git@example.invalid:source/repo.git"
+	}
+	tips := func(ref, base, head string) bool {
+		return s.PullTipsMatch(ctx, dir, "main", ref, base, head, matches)
+	}
+	if tips("origin/main", base, base) {
 		t.Fatal("an empty comparison was eligible")
 	}
 	git("checkout", "-b", "topic")
 	git("commit", "--allow-empty", "-m", "Start a topic")
 	head := strings.TrimSpace(git("rev-parse", "HEAD"))
-	if !s.PullTipsMatch(ctx, dir, "origin/main", base, head) {
+	if !tips("origin/main", base, head) || !tips("main", base, head) {
 		t.Fatal("the reviewed comparison was refused")
 	}
-	if s.PullTipsMatch(ctx, dir, "--flag", base, head) || s.PullTipsMatch(ctx, dir, "origin/main", head, head) {
+	if tips("--flag", base, head) || tips("origin/main", head, head) {
 		t.Fatal("an invalid or changed base was accepted")
 	}
-	if target := s.PullPushTarget(ctx, dir, "topic"); target == nil || target.URL != "https://example.invalid/source/repo.git" || s.PullPushTarget(ctx, dir, "other") != nil {
+	git("remote", "add", "other", "https://example.invalid/other/repo.git")
+	git("remote", "set-url", "--push", "other", "git@example.invalid:source/repo.git")
+	git("update-ref", "refs/remotes/other/main", base)
+	git("update-ref", "refs/remotes/origin/release/main", base)
+	git("branch", "--set-upstream-to=other/main", "main")
+	if tips("main", base, head) {
+		t.Fatal("accepted a local fallback tracking a different repository")
+	}
+	git("branch", "--set-upstream-to=origin/main", "main")
+	if !tips("main", base, head) {
+		t.Fatal("refused the default branch tracking the reviewed repository")
+	}
+	git("branch", "origin/main", head)
+	for _, ref := range []string{"other/main", "origin/release/main", "refs/remotes/origin/main", "origin/main~1"} {
+		if tips(ref, base, head) {
+			t.Fatalf("accepted %q as the target repository's main", ref)
+		}
+	}
+	if !tips("origin/main", base, head) {
+		t.Fatal("a local branch shadowed the fetched tip")
+	}
+	if s.PullPushTarget(ctx, dir, "topic", matches) == nil || s.PullPushTarget(ctx, dir, "other", matches) != nil {
 		t.Fatal("did not identify the current branch's first push")
 	}
+	const private = "https://git:fixture-secret@example.invalid/source/repo.git"
+	git("remote", "set-url", "--push", "origin", private)
+	if s.PullPushTarget(ctx, dir, "topic", func(raw string) bool { return raw == private || matches(raw) }) == nil {
+		t.Fatal("the provider did not check the original transport address")
+	}
+	remotes, err := s.Remotes(ctx, dir)
+	if err != nil || len(remotes) != 2 || remotes[0].Name != "origin" || remotes[0].PushURL != "https://***@example.invalid/source/repo.git" {
+		t.Fatal("the displayed push address was not scrubbed")
+	}
 	git("remote", "set-url", "--push", "origin", "git@example.invalid:fork/repo.git")
-	if target := s.PullPushTarget(ctx, dir, "topic"); target == nil || target.URL != "git@example.invalid:fork/repo.git" {
-		t.Fatal("the fetch URL was used instead of the push URL")
+	if s.PullPushTarget(ctx, dir, "topic", matches) != nil {
+		t.Fatal("the push URL did not match the reviewed repository")
+	}
+	git("remote", "set-url", "--push", "origin", "git@example.invalid:source/repo.git")
+	if s.PullPushTarget(ctx, dir, "topic", matches) == nil {
+		t.Fatal("refused two transports for the same repository")
 	}
 	git("remote", "set-url", "--add", "--push", "origin", "https://example.invalid/elsewhere/repo.git")
-	if s.PullPushTarget(ctx, dir, "topic") != nil {
+	if s.PullPushTarget(ctx, dir, "topic", matches) != nil {
 		t.Fatal("several push URLs counted as one")
 	}
 	git("commit", "--allow-empty", "-m", "Change after review")
-	if s.PullTipsMatch(ctx, dir, "origin/main", base, head) {
+	if tips("origin/main", base, head) {
 		t.Fatal("a changed source was accepted")
+	}
+}
+
+func TestReviewedPullComparesLongTargetBranches(t *testing.T) {
+	dir, git := tempRepo(t)
+	s := New([]string{dir})
+	ctx := t.Context()
+	const remote = "https://example.invalid/owner/repo.git"
+	git("remote", "add", "origin", remote)
+	base := strings.TrimSpace(git("rev-parse", "HEAD"))
+	git("checkout", "-b", "topic")
+	git("commit", "--allow-empty", "-m", "One change")
+	head := strings.TrimSpace(git("rev-parse", "HEAD"))
+	for _, length := range []int{248, 249, 250, 255, 256} {
+		branch := "release/" + strings.Repeat("x", length-len("release/"))
+		ref := "origin/" + branch
+		git("update-ref", "refs/remotes/"+ref, base)
+		cmp, err := s.Compare(ctx, dir, ref, "topic")
+		ok := s.PullTipsMatch(ctx, dir, branch, ref, base, head, func(address string) bool { return address == remote })
+		if length > 255 {
+			if err == nil || ok {
+				t.Fatal("accepted a branch over the limit")
+			}
+			continue
+		}
+		if err != nil || cmp.Base != ref || cmp.BaseSHA != base || cmp.HeadSHA != head || cmp.Ahead != 1 || !ok {
+			t.Fatalf("%d-byte target: comparison = %+v, %v, tips match = %v", length, cmp, err, ok)
+		}
+	}
+	// A tag is not a tracking ref, even when its short name looks like one.
+	long := "origin/release/" + strings.Repeat("z", 245)
+	git("tag", long, base)
+	if _, err := s.Compare(ctx, dir, long, "topic"); err == nil {
+		t.Fatal("resolved a long tag as a remote branch")
 	}
 }
 
@@ -841,11 +1007,13 @@ func TestReviewedPullPublishesOnlyTheDisplayedBranchAndCommit(t *testing.T) {
 	published := func() string {
 		return strings.TrimSpace(git("--git-dir="+remote, "for-each-ref", "--format=%(objectname) %(refname)"))
 	}
+	matches := func(address string) bool { return address == remote }
 	push := func(want string) {
 		t.Helper()
-		target := s.PullPushTarget(ctx, dir, "topic")
-		if err := s.PushPullBranch(ctx, dir, target, want); err != nil {
-			t.Fatal(err)
+		target := s.PullPushTarget(ctx, dir, "topic", matches)
+		result, err := s.PushPullBranch(ctx, dir, target, want)
+		if err != nil || result.HeadSHA != want || result.TrackingWarning != "" {
+			t.Fatalf("publication = %+v, %v", result, err)
 		}
 		if got := published(); got != want+" refs/heads/topic" {
 			t.Fatalf("published %q, want only topic at %s", got, want)
@@ -858,13 +1026,47 @@ func TestReviewedPullPublishesOnlyTheDisplayedBranchAndCommit(t *testing.T) {
 	}
 	push(first) // A retry after the provider refused to open the request.
 	git("commit", "--allow-empty", "-m", "Changed after review")
-	if err := s.PushPullBranch(ctx, dir, s.PullPushTarget(ctx, dir, "topic"), first); err == nil {
+	if _, err := s.PushPullBranch(ctx, dir, s.PullPushTarget(ctx, dir, "topic", matches), first); err == nil {
 		t.Fatal("a later commit was accepted without another review")
 	}
 	if got := published(); got != first+" refs/heads/topic" {
 		t.Fatalf("a stale review changed %q", got)
 	}
 	push(strings.TrimSpace(git("rev-parse", "HEAD")))
+}
+
+func TestReviewedPullPublishesAndTracksLongBranchNames(t *testing.T) {
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir, git := tempRepo(t)
+	s := New([]string{dir})
+	ctx := t.Context()
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	git("init", "--bare", "-q", remote)
+	git("remote", "add", "origin", remote)
+	head := strings.TrimSpace(git("rev-parse", "HEAD"))
+	for _, length := range []int{244, 245, 248, 249, 250, 255, 256} {
+		// Split the name so no single component plus .lock exceeds NAME_MAX.
+		branch := "topic/" + strings.Repeat("x", length-len("topic/"))
+		git("checkout", "--no-track", "-b", branch)
+		target := s.PullPushTarget(ctx, dir, branch, func(address string) bool { return address == remote })
+		result, err := s.PushPullBranch(ctx, dir, target, head)
+		if length > 255 {
+			if err == nil || git("--git-dir="+remote, "for-each-ref", "refs/heads/"+branch) != "" {
+				t.Fatal("published a branch beyond the accepted limit")
+			}
+			continue
+		}
+		if err != nil || result.HeadSHA != head || result.TrackingWarning != "" {
+			t.Fatalf("%d-byte branch: publication = %+v, %v", length, result, err)
+		}
+		if got := strings.TrimSpace(git("rev-parse", "--symbolic-full-name", "@{upstream}")); got != "refs/remotes/origin/"+branch {
+			t.Fatalf("%d-byte branch tracks %q", length, got)
+		}
+		if got := strings.TrimSpace(git("--git-dir="+remote, "rev-parse", "refs/heads/"+branch)); got != head {
+			t.Fatalf("%d-byte branch published %s instead of %s", length, got, head)
+		}
+	}
 }
 
 func TestCheckoutRemoteMakesATrackingBranch(t *testing.T) {

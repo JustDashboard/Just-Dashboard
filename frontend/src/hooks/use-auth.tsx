@@ -6,7 +6,6 @@ import { answers } from "@/lib/answers"
 import { ApiError, get, post } from "@/lib/api"
 import { earlySession, untilAnswered } from "@/lib/session-probe"
 import { forgetWorkingState } from "@/lib/view-state"
-import { forgetSharedPolls, releaseSharedPolls } from "@/hooks/poll-share"
 import { signInWithPasskey } from "@/lib/passkeys"
 import type { AuthStatus, Capability } from "@/lib/types"
 
@@ -33,6 +32,10 @@ type AuthContextValue = {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
+const ReadSession = createContext<AbortSignal | null>(null)
+
+/** The session this tree was shown to, including while its replacement is being checked. */
+export const useReadSession = () => useContext(ReadSession) ?? answers.session()
 
 /** Whose answers a session's reads are: who is signed in, how far, and what they may do. */
 export function whoseAnswers(status: AuthStatus | null): string {
@@ -51,7 +54,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [stalled, setStalled] = useState<unknown>()
   const [sessionEnded, setSessionEnded] = useState(false)
-  const recovering = useRef(false)
+  const [readSession, setReadSession] = useState(answers.session)
+  const [workspace, setWorkspace] = useState(0)
+  const recovering = useRef<number | undefined>(undefined)
   const generation = useRef(0)
   const currentStatus = useRef<AuthStatus | null>(null)
   const logoutPending = useRef<Promise<void> | null>(null)
@@ -59,7 +64,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const drawnFor = useRef<string | undefined>(undefined)
   const router = useRouter()
 
-  const applyStatus = useCallback((next: AuthStatus | null, clearUnknownOwner = false) => {
+  const applyStatus = useCallback((next: AuthStatus | null, signingIn = false) => {
+    let anotherOwner = false
     if (next?.user?.id !== undefined) {
       let owner = workingOwner.current
       try {
@@ -68,12 +74,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Storage can be unavailable; the in-memory owner still fences SPA sign-ins.
       }
-      if ((owner !== null && owner !== next.user.id) || (owner === null && clearUnknownOwner)) {
-        forgetWorkingState()
-        // Keyed polls keep their last answer for whoever opens the page again;
-        // that must never be another account.
-        forgetSharedPolls()
-      }
+      anotherOwner = owner !== null && owner !== next.user.id
+      if (anotherOwner || (owner === null && signingIn)) forgetWorkingState()
       workingOwner.current = next.user.id
       try {
         sessionStorage.setItem("jd.working.owner", String(next.user.id))
@@ -85,38 +87,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // account, a permission added or taken away, a session that ended or that owes a
     // code: none of them is drawn anything from before.
     const reader = whoseAnswers(next)
-    if (drawnFor.current !== undefined && drawnFor.current !== reader) answers.forget()
+    const changed = drawnFor.current !== undefined && drawnFor.current !== reader
+    if (changed || signingIn) answers.forget()
+    else if (anotherOwner) answers.forget({ announce: false })
+    // The account ID alone does not distinguish an administrator's editor from the same
+    // account after a downgrade. A recheck with unchanged permissions preserves that editor.
+    if (currentStatus.current?.authenticated && next?.authenticated && changed)
+      setWorkspace((previous) => previous + 1)
     drawnFor.current = reader
     currentStatus.current = next
+    setReadSession(answers.session())
     setStatus(next)
   }, [])
 
   const refresh = useCallback(async () => {
     const requested = generation.current
+    // Two rechecks can overlap. Once one confirms a new role or account, the other's answer
+    // belongs to the previous session even when neither involved an explicit sign-in.
+    const session = answers.session()
     try {
-      const next = await get<AuthStatus>("/auth/session")
-      if (requested !== generation.current) return currentStatus.current
+      const next = await get<AuthStatus>("/auth/session", undefined, session)
+      if (requested !== generation.current || session.aborted) return currentStatus.current
       applyStatus(next)
       return next
     } catch (err) {
+      if (requested !== generation.current || session.aborted) return currentStatus.current
       // A 401 here is the normal "not signed in" answer, not a failure.
       if (err instanceof ApiError && err.isAuthProblem) {
-        if (requested !== generation.current) return currentStatus.current
         applyStatus(null)
         return null
       }
       throw err
     } finally {
-      setLoading(false)
+      if (requested === generation.current) setLoading(false)
     }
   }, [applyStatus])
 
   useEffect(() => {
     const recover = () => {
-      if (!currentStatus.current?.authenticated || recovering.current || logoutPending.current)
+      if (
+        !currentStatus.current?.authenticated ||
+        recovering.current === generation.current ||
+        logoutPending.current
+      )
         return
-      recovering.current = true
       const requested = generation.current
+      recovering.current = requested
       // A late request can fail after another sign-in completed. Recheck once
       // before replacing that new session; ordinary transport failures never
       // emit this event.
@@ -133,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Keep the current identity and allow the next request to retry.
         })
         .finally(() => {
-          recovering.current = false
+          if (recovering.current === requested) recovering.current = undefined
         })
     }
     window.addEventListener("jd:authentication-lost", recover)
@@ -147,6 +163,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       applyStatus(
         current ? { ...current, authenticated: false, needsPasswordChange: true } : current,
       )
+      setLoading(false)
+      setStalled(undefined)
       router.replace("/login")
     }
     window.addEventListener("jd:password-change-required", requirePasswordChange)
@@ -163,33 +181,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // page they asked for lost; those are waited out and asked again
     // (`lib/session-probe.ts`), with `loading` still true.
     let cancelled = false
-    const requested = generation.current
-    const live = () => !cancelled && requested === generation.current
-    // The first ask takes the request the document's own script started while
-    // this code was still downloading; a retry makes its own.
-    const ask = (attempt: number) =>
-      (attempt === 1 ? earlySession<AuthStatus>() : undefined) ?? get<AuthStatus>("/auth/session")
-    untilAnswered(ask, {
-      signedOut: (err) => err instanceof ApiError && err.isAuthProblem,
-      live,
-      onWait: (err) => {
-        console.error("session probe failed, asking again", err)
-        setStalled(err)
-      },
+    const probe = (initial: boolean) => {
+      const requested = generation.current
+      const live = () => !cancelled && requested === generation.current
+      const ask = (attempt: number) =>
+        (initial && attempt === 1 ? earlySession(live) : undefined) ??
+        get<AuthStatus>("/auth/session", undefined, answers.session())
+      void untilAnswered(ask, {
+        signedOut: (err) => err instanceof ApiError && err.isAuthProblem,
+        live,
+        onWait: (err) => {
+          console.error("session probe failed, asking again", err)
+          setStalled(err)
+        },
+      })
+        .then((next) => {
+          if (!live() || next === undefined) return
+          // Keep the shell's sign-out redirect until the answer is known. A replacement
+          // account must start with a clean workspace even when the probe answered at once.
+          if (!initial && next?.authenticated) setWorkspace((previous) => previous + 1)
+          applyStatus(next)
+        })
+        .catch(() => {
+          if (live()) applyStatus(null)
+        })
+        .finally(() => {
+          if (!live()) return
+          setStalled(undefined)
+          setLoading(false)
+        })
+    }
+    const unsubscribe = answers.onDropped((_, origin) => {
+      if (!origin || logoutPending.current) return
+      if (origin === "here") {
+        setReadSession(answers.session())
+        return
+      }
+      // Another tab (including the Hub ticket page) replaced our cookie. Nothing from the
+      // previous session may stay on screen while the server tells us which account it is.
+      // Forgetting who we drew for also keeps the answer from being broadcast back.
+      generation.current++
+      drawnFor.current = undefined
+      currentStatus.current = null
+      setStatus(null)
+      setLoading(true)
+      setSessionEnded(false)
+      setStalled(undefined)
+      probe(false)
     })
-      .then((next) => {
-        if (live() && next !== undefined) applyStatus(next)
-      })
-      .catch(() => {
-        if (live()) applyStatus(null)
-      })
-      .finally(() => {
-        if (cancelled) return
-        setStalled(undefined)
-        setLoading(false)
-      })
+    probe(true)
     return () => {
       cancelled = true
+      unsubscribe()
     }
   }, [applyStatus])
 
@@ -236,9 +279,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (logoutPending.current) return logoutPending.current
     const requested = ++generation.current
     forgetWorkingState()
-    // The shell is still up and reading; what it read goes when it does.
-    releaseSharedPolls()
-    answers.forget()
     const pending = (async () => {
       try {
         await post("/auth/logout")
@@ -251,6 +291,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     })()
     logoutPending.current = pending
+    // Stop reading now. Other tabs must recheck after the server expires the cookie, once.
+    answers.forget({ announce: false })
     try {
       await pending
     } finally {
@@ -290,7 +332,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ],
   )
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={value}>
+      <ReadSession.Provider key={workspace} value={readSession}>
+        {children}
+      </ReadSession.Provider>
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth() {

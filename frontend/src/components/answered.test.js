@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
-import { Answered } from "./answered"
+import { Answered, useWaiting } from "./answered"
 import { SettingForm, SettingSection } from "./settings/setting-card"
 
 const form = (
@@ -27,6 +27,34 @@ test("an answered one can", () => {
   const answered = renderToStaticMarkup(<Answered by={{ loading: false }}>{form}</Answered>)
   expect(answered).not.toContain("inert")
   expect(renderToStaticMarkup(form)).not.toContain("inert")
+})
+
+test("the bar waits with a remembered form unless its own save checks a revision", () => {
+  function Save() {
+    return (
+      <button type="button" disabled={useWaiting("save")}>
+        Save
+      </button>
+    )
+  }
+  const pending = { loading: true }
+  const ready = { loading: false }
+  const bar = (plan, policy) =>
+    renderToStaticMarkup(
+      <Answered by={plan} revisionProtected>
+        {policy ? (
+          <Answered by={policy}>
+            <Save />
+          </Answered>
+        ) : (
+          <Save />
+        )}
+      </Answered>,
+    )
+  expect(bar(pending)).not.toContain("disabled")
+  expect(bar(ready, pending)).toContain("disabled")
+  expect(bar(pending, ready)).toContain("disabled")
+  expect(bar(ready, ready)).not.toContain("disabled")
 })
 
 test("anything but a settings section is held by a box around it", () => {

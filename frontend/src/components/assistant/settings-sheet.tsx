@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react"
 import { INLINE_LINK } from "@/components/inline-link"
 import { External, Eye, EyeOff, Sparkles } from "@/components/icons"
 import { ApiError, del, errorMessage, post, put } from "@/lib/api"
-import { Answered } from "@/components/answered"
 import { calendarDate } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -95,9 +94,11 @@ export function AssistantSettingsSheet({
   onClose: () => void
   onSaved: () => void
 }) {
-  // The page's own read of them, asked here for whether it is of now: the form saves every field.
-  const read = useAssistantSettings(open)
-  const known = read.data ?? settings
+  // Save lives in the footer, outside the form. Mount both only after this
+  // opening's own read succeeds. A write can then refresh the page's shared
+  // settings without remounting the form and losing the key being saved.
+  const read = useAssistantSettings(open, "editor")
+  const known = read.loading || read.error ? undefined : read.data
   return (
     <SidePanel
       open={open}
@@ -116,21 +117,19 @@ export function AssistantSettingsSheet({
         </>
       }
     >
-      {open && !known && read.error && (
+      {open && read.error && (
         <ErrorState what="who answers now" error={read.error} onRetry={read.refresh} />
       )}
-      {open && !known && !read.error && <LoadingRows rows={4} />}
+      {open && !known && !read.error && <LoadingRows rows={4} label="Reading assistant settings" />}
       {open && known && (
-        <Answered by={read} boxed>
-          <SettingsForm
-            key={preset ?? "form"}
-            settings={known}
-            initial={preset}
-            onClose={onClose}
-            onSaved={onSaved}
-            read={read}
-          />
-        </Answered>
+        <SettingsForm
+          key={preset ?? "form"}
+          settings={known}
+          initial={preset}
+          onClose={onClose}
+          onSaved={onSaved}
+          read={read}
+        />
       )}
     </SidePanel>
   )

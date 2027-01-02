@@ -232,8 +232,24 @@ func (s *Service) StartOperation(ctx context.Context, path, operation, ref strin
 	return s.op(ctx, path, 2*time.Minute, args...)
 }
 
-func (s *Service) ContinueOperation(ctx context.Context, path string) (*Result, error) {
-	operation := s.operationInProgress(ctx, path)
+// Select the verb from the checked status itself. Looking up the operation
+// again after validation could turn an accepted merge abort into a rebase abort.
+func (s *Service) reviewedOperation(ctx context.Context, path string, expected []string) (string, error) {
+	st, err := s.CheckStatus(ctx, path, expected)
+	if err != nil {
+		return "", err
+	}
+	if st != nil {
+		return st.Operation, nil
+	}
+	return s.operationInProgress(ctx, path), nil
+}
+
+func (s *Service) ContinueOperation(ctx context.Context, path string, expected ...string) (*Result, error) {
+	operation, err := s.reviewedOperation(ctx, path, expected)
+	if err != nil {
+		return nil, err
+	}
 	if operation != "merge" && operation != "cherry-pick" && operation != "revert" && operation != "rebase" {
 		return nil, fmt.Errorf("%w: there is no operation to continue", ErrInvalidRef)
 	}
@@ -256,8 +272,11 @@ func (s *Service) ContinueOperation(ctx context.Context, path string) (*Result, 
 	return s.op(ctx, path, 2*time.Minute, operation, "--continue")
 }
 
-func (s *Service) AbortOperation(ctx context.Context, path string) (*Result, error) {
-	operation := s.operationInProgress(ctx, path)
+func (s *Service) AbortOperation(ctx context.Context, path string, expected ...string) (*Result, error) {
+	operation, err := s.reviewedOperation(ctx, path, expected)
+	if err != nil {
+		return nil, err
+	}
 	if operation != "merge" && operation != "cherry-pick" && operation != "revert" && operation != "rebase" {
 		return nil, fmt.Errorf("%w: there is no operation to abort", ErrInvalidRef)
 	}

@@ -487,6 +487,61 @@ for (const width of [1280, 390, 320]) {
   })
 }
 
+test("a delayed Features read cannot open an editor after the server defaults changed", async ({
+  page,
+}) => {
+  const { defaults } = await mockOnboarding(page, { needsOnboarding: false })
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route(
+    "**/api/v1/dashboard/features",
+    async (route) => {
+      const old = { ...defaults }
+      started.resolve()
+      await release.promise
+      await route.fulfill({ json: old })
+    },
+    { times: 1 },
+  )
+  await page.goto("/dashboard/features")
+  await started.promise
+  defaults.profile = "full"
+  await page.evaluate(async () => {
+    const sender = new BroadcastChannel("jd.answers")
+    const listener = new BroadcastChannel("jd.answers")
+    await new Promise<void>((done) => {
+      listener.onmessage = () => done()
+      sender.postMessage({ changed: "/dashboard/features" })
+    })
+    listener.close()
+    sender.close()
+  })
+  release.resolve()
+  await page.getByRole("radio", { name: "Server defaults" }).click()
+  await expect(page.getByRole("radio", { name: "Full", exact: true })).toBeChecked()
+})
+
+test("saving server defaults keeps another operator's changes for review", async ({ page }) => {
+  const { defaults } = await mockOnboarding(page, { needsOnboarding: false })
+  await page.goto("/dashboard/features")
+  await page.getByRole("radio", { name: "Server defaults" }).click()
+  await page.getByRole("switch", { name: "Backups", exact: true }).click()
+  const save = page
+    .getByRole("region", { name: "Save changes" })
+    .getByRole("button", { name: /^Save/ })
+  defaults.profile = "custom:deploy"
+  defaults.index = true
+  await save.click()
+  await expect(page.getByText("Server defaults changed", { exact: true })).toBeVisible()
+  expect(defaults.profile).toBe("custom:deploy")
+  await expect(page.getByRole("switch", { name: "Deployments", exact: true })).toBeChecked()
+  await expect(page.getByRole("switch", { name: "Backups", exact: true })).toBeChecked()
+  await expect(page.getByRole("switch", { name: "Index file names" })).toBeChecked()
+  await save.click()
+  await expect.poll(() => defaults.profile).toBe("custom:deploy,backups")
+  expect(defaults.index).toBe(true)
+})
+
 test("personal changes and server defaults are independent and reversible", async ({ page }) => {
   const { defaults, saved } = await mockOnboarding(page, {
     needsOnboarding: false,

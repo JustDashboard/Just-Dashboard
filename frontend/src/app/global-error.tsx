@@ -25,7 +25,7 @@ export default function GlobalError({
   useEffect(() => {
     console.error("root layout failed", error)
     // Nothing that may have thrown is drawn again from memory.
-    answers.forget()
+    answers.forget({ announce: false })
   }, [error])
 
   return (

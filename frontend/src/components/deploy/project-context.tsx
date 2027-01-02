@@ -15,6 +15,7 @@ import { ApiError, get } from "@/lib/api"
 import { useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { useUnloadGuard } from "@/hooks/use-route-guard"
 import type {
   BlueprintDetail,
   DeploymentEngineRun,
@@ -32,10 +33,17 @@ import { Page, PageContext } from "@/components/page"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { IdentityHeader } from "@/components/identity-header"
+import { usePageDrafts } from "@/components/proxy/page-editor"
 import { useProjectStart } from "@/components/deploy/project-verbs"
+import { matchingDeployment, rollbackDomains } from "@/components/deploy/rollback-domains"
+import { useDeploymentReading } from "@/components/deploy/use-deployment-reading"
 import { RUN_IN_FLIGHT_POLL_MS, isActiveRun, projectProduct } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { EnvironmentChoice, INLINE_ENVIRONMENT_WIDTH } from "@/components/deploy/environment-choice"
+import {
+  EnvironmentChoice,
+  INLINE_ENVIRONMENT_WIDTH,
+  StagingUnavailable,
+} from "@/components/deploy/environment-choice"
 import { OverviewSkeleton } from "@/components/deploy/overview-skeleton"
 import { SettingsSkeleton } from "@/components/deploy/settings/settings-skeleton"
 
@@ -97,6 +105,8 @@ export type ProjectContextValue = {
    * draft typed in staging never turns up in production's form.
    */
   draftScope: string
+  /** Hosted responses use the full project, environment and page path as their key. */
+  responseDrafts: ReturnType<typeof usePageDrafts>
   detail: ProjectDetail
   /** Reads `detail` again, and names it for a question that is built from it (`useConfirm`). */
   refreshDetail: () => void
@@ -117,6 +127,8 @@ export type ProjectContextValue = {
   releasesError?: Error
   operations?: DeploymentOperations
   operationsLoading: boolean
+  /** Only the live release's confirmed routes, withdrawn during a refresh or after a failure. */
+  rollbackDomains?: string[]
   /**
    * The environment's desired configuration — `source`, `identity`, `build`
    * and the rest. Read once, again by `refresh`, and again whenever the
@@ -175,6 +187,10 @@ export function ProjectProvider({
 }) {
   const valid = Number.isInteger(projectId) && projectId > 0
   const [archivedLocally, setArchivedLocally] = useState(false)
+  // The loading shell unmounts Domains on every environment switch. Keep
+  // its response buffers here, in memory for the life of this project.
+  const responseDrafts = usePageDrafts()
+  useUnloadGuard(responseDrafts.dirty)
 
   // The project layout stays mounted when a link or Back changes just the
   // query. An explicit target must win on that render, before scoped reads
@@ -185,7 +201,8 @@ export function ProjectProvider({
     `deploy.${projectId}.environment`,
     "production",
   )
-  const chosen = requested ?? remembered
+  const environment = requested ?? remembered
+  const onStaging = environment === "staging"
   useEffect(() => {
     if (requested) remember(requested)
   }, [requested, remember])
@@ -204,19 +221,29 @@ export function ProjectProvider({
     },
     [remember],
   )
+  // The layout can stay mounted while a link or the switch selects staging.
+  // Ask again on that transition, even if a production page just read a list
+  // without staging or with the id of a staging environment since removed.
   const environmentList = usePoll(
     (signal) =>
       get<DeploymentEnvironment[]>(`/deploy/${projectId}/environments`, undefined, signal),
     30000,
-    [projectId],
-    { enabled: valid },
+    [projectId, onStaging],
+    { enabled: valid, remember: !onStaging },
   )
   const production = environmentList.data?.find((environment) => environment.kind === "production")
   const staging = environmentList.data?.find((environment) => environment.kind === "staging")
-  const environment: ProjectEnvironmentKind =
-    chosen === "staging" && staging ? "staging" : "production"
   // Undefined is production, every read's default; staging is asked for by id.
-  const stagingId = environment === "staging" ? staging?.id : undefined
+  const stagingId =
+    onStaging &&
+    staging &&
+    Number.isSafeInteger(staging.id) &&
+    staging.id > 0 &&
+    staging.id !== production?.id
+      ? staging.id
+      : undefined
+  const resolved =
+    valid && (!onStaging || (!!stagingId && !environmentList.loading && !environmentList.error))
   const environmentQuery = useMemo(
     () => (stagingId ? { environment: stagingId } : undefined),
     [stagingId],
@@ -226,14 +253,21 @@ export function ProjectProvider({
   // release, its state — so the reads that show it follow at that pace while
   // one is running, and at their own once it ends.
   const [inFlight, setInFlight] = useState(false)
-  const detail = usePoll(
-    (signal) => get<ProjectDetail>(`/deploy/${projectId}`, environmentQuery, signal),
+  const detail = useDeploymentReading<ProjectDetail>(
+    `/deploy/${projectId}`,
+    stagingId,
     inFlight ? RUN_IN_FLIGHT_POLL_MS : 5000,
-    [projectId, stagingId],
-    { enabled: valid && (chosen !== "staging" || environmentList.data !== undefined) },
+    { enabled: resolved, remember: !onStaging, log: false },
   )
   const archived = archivedLocally || Boolean(detail.data?.project.archivedAt)
-  const environmentId = detail.data?.deployment.environmentId ?? 0
+  const summary = detail.data?.deployment
+  // A poll keeps its last answer on failure. Check the returned identity here
+  // so a mismatch withdraws commands even after a matching answer.
+  const wrongEnvironment =
+    onStaging &&
+    detail.data &&
+    (!stagingId || !matchingDeployment(detail.data, projectId, stagingId, "staging"))
+  const environmentId = resolved && !wrongEnvironment ? (summary?.environmentId ?? 0) : 0
   const runs = usePoll(
     (signal) =>
       get<DeploymentRunsPage>(
@@ -246,8 +280,8 @@ export function ProjectProvider({
         signal,
       ),
     inFlight ? RUN_IN_FLIGHT_POLL_MS : 5000,
-    [projectId, stagingId],
-    { enabled: valid },
+    [projectId, onStaging, stagingId],
+    { enabled: resolved },
   )
   const running =
     Boolean(detail.data?.deployment.activeRun) ||
@@ -264,14 +298,17 @@ export function ProjectProvider({
     [projectId, environmentId],
     { enabled: valid && environmentId > 0 },
   )
-  // Operational evidence reads five feature owners, so it polls on its own
-  // slower cadence rather than riding the five-second detail poll.
-  const operations = usePoll(
-    (signal) =>
-      get<DeploymentOperations>(`/deploy/${projectId}/operations`, environmentQuery, signal),
+  // Operations reads five feature owners. Start once the summary identifies
+  // the release, then read on a slower cadence unless the live release changes.
+  const operations = useDeploymentReading<DeploymentOperations>(
+    `/deploy/${projectId}/operations`,
+    stagingId,
     20000,
-    [projectId, stagingId],
-    { enabled: valid && !archived },
+    {
+      enabled: resolved && !wrongEnvironment && !!detail.data && !archived,
+      remember: !onStaging,
+      liveReleaseId: detail.data?.deployment.liveReleaseId,
+    },
   )
   const configuration = usePoll(
     (signal) =>
@@ -361,6 +398,13 @@ export function ProjectProvider({
   const value = useMemo<ProjectContextValue | null>(() => {
     if (!detail.data) return null
     const summary = detail.data.deployment
+    const selected = environment === "staging" ? staging : production
+    const confirmed = matchingDeployment(
+      detail.confirmed,
+      projectId,
+      selected?.id ?? summary.environmentId,
+      environment,
+    )
     const runList = runs.data?.runs ?? []
     const liveRelease = releases.data?.find((release) => release.id === summary.liveReleaseId)
     const liveRun = summary.liveReleaseId
@@ -380,7 +424,8 @@ export function ProjectProvider({
       selectEnvironment,
       refreshEnvironments,
       environmentQuery,
-      draftScope: environment === "staging" ? ".staging" : "",
+      draftScope: `.${environment}.${summary.environmentId}`,
+      responseDrafts,
       detail: detail.data,
       refreshDetail,
       normalized: summary.buildMethod !== "legacy_compose",
@@ -395,6 +440,7 @@ export function ProjectProvider({
       releasesError: releases.data ? undefined : releases.error,
       operations: operations.data,
       operationsLoading: operations.loading && !operations.data,
+      rollbackDomains: rollbackDomains(confirmed?.liveReleaseId, operations.confirmed),
       configuration: configuration.data,
       gitWatch: gitWatch.data,
       blueprint: blueprint.data,
@@ -412,18 +458,21 @@ export function ProjectProvider({
     }
   }, [
     detail.data,
+    detail.confirmed,
     runs.data,
     runs.loading,
     runs.error,
     releases.data,
     releases.error,
     operations.data,
+    operations.confirmed,
     operations.loading,
     operations.refresh,
     configuration.data,
     gitWatch.data,
     blueprint.data,
     projectId,
+    responseDrafts,
     archived,
     markUnarchived,
     refresh,
@@ -439,7 +488,7 @@ export function ProjectProvider({
     environmentQuery,
   ])
 
-  const waiting = !detail.data || (environmentList.loading && !environmentList.data)
+  const waiting = !resolved || !detail.data || (environmentList.loading && !environmentList.data)
   useLayoutEffect(() => {
     if (waiting || !refocusSwitch.current) return
     // On a wide page the switch moves into the command row once the shell
@@ -455,17 +504,34 @@ export function ProjectProvider({
     return () => cancelAnimationFrame(frame)
   }, [waiting, environment])
 
-  const missingEnvironment = chosen === "staging" && !environmentList.data && environmentList.error
-  if (!valid || missingEnvironment || (detail.error && !detail.data)) {
+  const lookupError = onStaging && environmentList.error
+  const missingStaging = valid && onStaging && !environmentList.loading && !stagingId
+  if (
+    !valid ||
+    lookupError ||
+    missingStaging ||
+    (resolved && (wrongEnvironment || (detail.error && !detail.data)))
+  ) {
     return (
       <Page>
         <PageContext back={{ href: "/deploy", label: "Projects" }} title="Deployment unavailable" />
         {!valid && <Notice title="This address names no project" />}
-        {missingEnvironment ? (
+        {lookupError ? (
           <ErrorState
             what="deployment environments"
-            error={missingEnvironment}
+            error={lookupError}
             onRetry={environmentList.refresh}
+          />
+        ) : missingStaging ? (
+          <StagingUnavailable
+            onProduction={production ? () => selectEnvironment("production") : undefined}
+            onRefresh={environmentList.refresh}
+          />
+        ) : wrongEnvironment ? (
+          <ErrorState
+            what="staging"
+            error={new Error("The project did not return the requested staging environment.")}
+            onRetry={refresh}
           />
         ) : (
           // A project that is gone says so in its own words; any other failed
@@ -486,7 +552,7 @@ export function ProjectProvider({
   if (waiting)
     return <ShellSkeleton projectId={projectId} environment={staging ? environment : undefined} />
   return (
-    <ProjectContext.Provider value={value}>
+    <ProjectContext.Provider key={environmentId} value={value}>
       {children}
       {gate}
     </ProjectContext.Provider>

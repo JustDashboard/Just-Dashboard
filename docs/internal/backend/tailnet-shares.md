@@ -49,7 +49,7 @@ which is reachable already). Refused:
 | --- | --- |
 | Tailscale not installed, stopped or signed out on the host | `409 tailnet_unavailable`, with `selfcfg.DetectTailscale`'s sentence |
 | Not a running container, or not one of its loopback publications | `422 not_loopback` |
-| The dashboard's own Compose project, or its tailnet gate (`refuseTailnetShare`). `selfupdate.Service.ProtectsProject` checks candidate project labels even with Compose overrides, a missing checkout or ambiguous backend mounts | `403 tailnet_share_refused` |
+| The dashboard's own Compose project, its tailnet gate or a Compose project whose ownership could not be checked (`refuseTailnetShare`). `selfupdate.Service.ProtectsProject` checks a fresh listing even with Compose overrides, a missing checkout or ambiguous backend mounts | `403 tailnet_share_refused` |
 | A deployment whose live release keeps visitors out at its front: a password on one of its domains, or a tailnet address that admits only the people it names (`deploy.OrchestrationStore.LiveAccessRule`). The share's front forwards to the container itself, past that check | `403 tailnet_share_refused`, with the rule in a sentence |
 | Every port of the range in use | `409 tailnet_ports_exhausted` |
 | The chosen port served by something else between the read and the write | `409 tailnet_port_taken` |
@@ -85,7 +85,9 @@ stream missed. A pass, for each share:
   address to some other container; withdrawing it closes that window to the two-second debounce after
   the event. The share comes back when a container it follows publishes the port again.
 
-A Docker or a serve config that cannot be read changes nothing in that pass.
+If the pass cannot list running containers or read the serve config, it changes nothing. If the
+separate check for the dashboard's own project fails, it refuses that Compose candidate and tries
+again on the next pass.
 
 **The sweep** at start withdraws a plain loopback mapping in the share range that no share vouches for
 (no row, or the row's port is not the mapping's upstream): a crash between a publish and its record, or

@@ -5,8 +5,18 @@ import { Tabs as TabsPrimitive } from "radix-ui"
 import { ViewTabs } from "@/components/tabs"
 import { CommentCard } from "@/components/git/github-review"
 import { MERGE_LABEL } from "@/components/git/merge-pull-dialog"
-import { get, post, errorMessage } from "@/lib/api"
+import { ApiError, get, post, errorMessage } from "@/lib/api"
+import { openWhenRead } from "@/lib/opening"
+import { notify } from "@/lib/toast"
+import { useReadSession } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import {
+  checkForgeAccount,
+  readForgeAccount,
+  reviewChoice,
+  type ForgeAccount,
+  type ForgeChoice,
+} from "@/components/git/forge-target"
 import type { PreviewContext } from "@/components/git/preview-panel"
 import { PreviewHeader } from "@/components/git/preview-header"
 import { HistoryPaging } from "@/components/git/inspect-panels"
@@ -24,14 +34,8 @@ import { Modal } from "@/components/modal"
 import { Select, SelectItem } from "@/components/ui/select"
 import { MonoValue } from "@/components/wire/mono-value"
 
-type Config = {
-  configured: boolean
-  kind: string
-  url: string
-  project: string
-  login: string
-  defaultBranch: string
-}
+type AccountSetup = Pick<ForgeAccount, "kind" | "url" | "project"> & { token: string }
+
 type Request = {
   number: number
   title: string
@@ -46,12 +50,16 @@ type Request = {
 }
 
 export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: () => void }) {
+  const session = useReadSession()
+  const [generation, setGeneration] = useState(0)
   const account = usePoll(
-    (signal) => get<Config>("/git/forge/", { path: ctx.repoPath }, signal),
+    (signal) => readForgeAccount(ctx.repoPath, signal),
     0,
-    [ctx.repoPath],
+    [ctx.repoPath, generation],
+    { remember: false },
   )
-  const [setup, setSetup] = useState(false)
+  const a = account.loading || account.error ? undefined : account.data
+  const [setup, setSetup] = useState<ForgeAccount>()
   const [creating, setCreating] = useState(false)
   const [number, setNumber] = useState<number | null>(null)
   const [state, setState] = useState("open")
@@ -60,22 +68,37 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
     (signal) =>
       get<{ requests: Request[]; hasMore: boolean }>(
         "/git/forge/requests",
-        { path: ctx.repoPath, state, page },
+        { path: ctx.repoPath, expectedAccount: a?.revision, state, page },
         signal,
       ),
     60000,
-    [
-      ctx.repoPath,
-      state,
-      page,
-      account.data?.kind,
-      account.data?.url,
-      account.data?.project,
-      account.data?.login,
-    ],
-    { enabled: !!account.data?.configured },
+    [ctx.repoPath, state, page, a?.revision, a?.kind, a?.url, a?.project, a?.login],
+    { enabled: !!a?.configured, remember: !!a?.revision },
   )
-  const a = account.data
+  // A refresh of the same poll retains its last answer. After a change there
+  // is no longer an account on which it is safe to open a form.
+  const reloadAccount = () => {
+    setSetup(undefined)
+    setNumber(null)
+    setCreating(false)
+    setGeneration((n) => n + 1)
+  }
+  const changeAccount = async (target: ForgeAccount, settings?: AccountSetup) => {
+    try {
+      await checkForgeAccount(ctx.repoPath, target, session, "write")
+      await post(settings ? "/git/forge/account" : "/git/forge/disconnect", settings ?? {}, {
+        query: { path: ctx.repoPath, expectedAccount: target.revision },
+        signal: session,
+      })
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "forge_account_changed") {
+        reloadAccount()
+        if (settings) notify.error("Could not save the account", error)
+      }
+      throw error
+    }
+    reloadAccount()
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PreviewHeader
@@ -86,14 +109,14 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
         }
         mono={false}
         subtitle={
-          a?.configured ? `Signed in as ${a.login}` : "Connect an account for this repository"
+          a && (a.configured ? `Signed in as ${a.login}` : "Connect an account for this repository")
         }
         onClose={onClose}
       />
       <div className="min-h-0 flex-1 overflow-auto">
         {account.error && (
           <ErrorState
-            what={a ? undefined : "this repository's account"}
+            what="this repository's account"
             error={account.error}
             onRetry={account.refresh}
             className="m-3"
@@ -102,7 +125,21 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
         {account.loading && !account.data && <LoadingRows className="p-3" rows={3} />}
         <div className="flex flex-wrap gap-2 p-3 pointer-coarse:gap-y-4">
           {ctx.canAdmin && a && (
-            <Button size="xs" variant="outline" onClick={() => setSetup(true)}>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() =>
+                openWhenRead(
+                  () =>
+                    checkForgeAccount(ctx.repoPath, a, session, "editor").catch((error) => {
+                      if (error instanceof ApiError && error.code === "forge_account_changed")
+                        reloadAccount()
+                      throw error
+                    }),
+                  setSetup,
+                )
+              }
+            >
               {a.configured ? "Change account" : "Connect account"}
             </Button>
           )}
@@ -113,13 +150,10 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
               onClick={() =>
                 ctx.confirm({
                   title: "Disconnect @" + a.login + "?",
-                  description:
-                    "Remove the saved token for " + a.project + " from " + ctx.repoPath + ".",
-                  action: async () => {
-                    await post("/git/forge/disconnect", {}, { query: { path: ctx.repoPath } })
-                    setNumber(null)
-                    account.refresh()
-                  },
+                  description: `Remove the saved token for ${a.project} on ${a.url} from ${ctx.repoPath}.`,
+                  confirmLabel: "Disconnect",
+                  restsOn: account,
+                  action: () => changeAccount(a),
                 })
               }
             >
@@ -142,7 +176,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
         {a?.configured &&
           (number ? (
             <ForgeRequest
-              key={`${a.kind}:${a.url}:${a.project}:${a.login}:${number}`}
+              key={`${a.revision}:${a.kind}:${a.url}:${a.project}:${a.login}:${number}`}
               number={number}
               config={a}
               ctx={ctx}
@@ -204,17 +238,12 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
             </>
           ))}
       </div>
-      {setup && (
+      {setup && ctx.canAdmin && (
         <ForgeSetup
           ctx={ctx}
-          config={a}
-          onClose={() => setSetup(false)}
-          onSaved={() => {
-            setSetup(false)
-            setNumber(null)
-            account.refresh()
-            list.refresh()
-          }}
+          config={setup}
+          onClose={() => setSetup(undefined)}
+          onSave={(settings) => changeAccount(setup, settings)}
         />
       )}
       {creating && ctx.canControl && a?.configured && (
@@ -237,17 +266,17 @@ function ForgeSetup({
   ctx,
   config,
   onClose,
-  onSaved,
+  onSave,
 }: {
   ctx: PreviewContext
-  config?: Config
+  config: ForgeAccount
   onClose: () => void
-  onSaved: () => void
+  onSave: (settings: AccountSetup) => Promise<void>
 }) {
   const form = useId()
-  const [kind, setKind] = useState(config?.kind || "gitlab")
-  const [url, setURL] = useState(config?.url || "https://gitlab.com")
-  const [project, setProject] = useState(config?.project || "")
+  const [kind, setKind] = useState(config.configured ? config.kind : "gitlab")
+  const [url, setURL] = useState(config.configured ? config.url : "https://gitlab.com")
+  const [project, setProject] = useState(config.configured ? config.project : "")
   const [token, setToken] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<Error>()
@@ -278,13 +307,8 @@ function ForgeSetup({
           setBusy(true)
           setError(undefined)
           try {
-            await post(
-              "/git/forge/account",
-              { kind, url, project, token },
-              { query: { path: ctx.repoPath } },
-            )
+            await onSave({ kind, url, project, token })
             setToken("")
-            onSaved()
           } catch (e) {
             setError(new Error(errorMessage(e)))
           } finally {
@@ -356,7 +380,7 @@ function ForgeCreate({
   onCreated,
 }: {
   ctx: PreviewContext
-  config: Config
+  config: ForgeAccount
   onClose: () => void
   onCreated: (r: Request) => void
 }) {
@@ -379,7 +403,7 @@ function ForgeCreate({
           await post<Request>(
             "/git/forge/requests",
             { ...values, head, base },
-            { query: { path: ctx.repoPath } },
+            { query: { path: ctx.repoPath, expectedAccount: config.revision } },
           ),
         )
       }}
@@ -425,24 +449,35 @@ function ForgeRequest({
   onBack,
 }: {
   ctx: PreviewContext
-  config: Config
+  config: ForgeAccount
   number: number
   onBack: () => void
 }) {
-  // Details stay at the revision explicitly loaded by the reader.
+  const query = { path: ctx.repoPath, expectedAccount: config.revision }
+  // A checkout path and request number can refer to an entirely different
+  // project after reconnecting. Older servers have no account revision.
   const request = usePoll(
-    (signal) => get<Request>(`/git/forge/requests/${number}`, { path: ctx.repoPath }, signal),
+    (signal) => get<Request>(`/git/forge/requests/${number}`, query, signal),
     0,
-    [ctx.repoPath, number],
+    [ctx.repoPath, config.revision, number],
+    { remember: !!config.revision },
   )
   const [tab, setTab] = useState<"files" | "conversation">("files")
   const [filePage, setFilePage] = useState(1)
   const [conversationPage, setConversationPage] = useState(1)
   const [file, setFile] = useState<string | null>(null)
-  const [action, setAction] = useState("comment")
+  const [choice, setChoice] = useState<ForgeChoice>({ action: "comment", sha: "" })
   const [method, setMethod] = useState<keyof typeof MERGE_LABEL>("merge")
   const [body, setBody] = useState("")
   const r = request.data
+  const current = r ? reviewChoice(choice, r.sha) : choice
+  if (current !== choice) {
+    setChoice(current)
+    setFile(null)
+    setFilePage(1)
+    setMethod("merge")
+  }
+  const { action } = current
   // GitLab approvals and merges do not post a comment. Never submit a
   // hidden draft with one of those actions or clear it on their success.
   const sendsComment = action !== "merge" && !(action === "approve" && config.kind === "gitlab")
@@ -461,14 +496,10 @@ function ForgeRequest({
         files: { path: string; previous?: string; diff: string; omitted: boolean }[]
         body?: string
         hasMore: boolean
-      }>(
-        `/git/forge/requests/${number}/files`,
-        { path: ctx.repoPath, head: r?.sha, page: filePage },
-        signal,
-      ),
+      }>(`/git/forge/requests/${number}/files`, { ...query, head: r?.sha, page: filePage }, signal),
     0,
-    [ctx.repoPath, number, r?.sha, filePage],
-    { enabled: !!r && tab === "files" },
+    [ctx.repoPath, config.revision, number, r?.sha, filePage],
+    { enabled: !!r?.sha && tab === "files", remember: !!config.revision },
   )
   const conversation = usePoll(
     (signal) =>
@@ -477,12 +508,12 @@ function ForgeRequest({
         hasMore: boolean
       }>(
         `/git/forge/requests/${number}/conversation`,
-        { path: ctx.repoPath, page: conversationPage },
+        { ...query, page: conversationPage },
         signal,
       ),
     0,
-    [ctx.repoPath, number, conversationPage],
-    { enabled: tab === "conversation" },
+    [ctx.repoPath, config.revision, number, conversationPage],
+    { enabled: tab === "conversation", remember: !!config.revision },
   )
   const selected = files.data?.files.find((f) => f.path === file)
   return (
@@ -636,8 +667,10 @@ function ForgeRequest({
               </p>
               <Field label="Request action">
                 <Select
+                  key={r.sha}
                   value={action}
-                  onValueChange={setAction}
+                  placeholder="Choose an action"
+                  onValueChange={(action) => setChoice({ action, sha: r.sha })}
                   aria-label="Provider request action"
                 >
                   <SelectItem value="comment">Comment</SelectItem>
@@ -648,6 +681,11 @@ function ForgeRequest({
                   <SelectItem value="merge">Merge</SelectItem>
                 </Select>
               </Field>
+              {!action && (
+                <p role="status" className="text-hint text-muted-foreground">
+                  The request changed. Review commit {r.sha.slice(0, 7)} and choose an action again.
+                </p>
+              )}
               {action === "merge" ? (
                 <Field label="Merge method">
                   <Select
@@ -682,7 +720,10 @@ function ForgeRequest({
                 disabled={
                   !!ctx.busy ||
                   request.loading ||
+                  !!request.error ||
+                  !action ||
                   !r.sha ||
+                  (action !== "comment" && tab === "files" && (files.loading || !!files.error)) ||
                   (["comment", "request_changes"].includes(action) && !body.trim()) ||
                   (action === "merge" && r.draft)
                 }
@@ -703,12 +744,18 @@ function ForgeRequest({
                     ),
                     confirmLabel: action === "merge" ? "Merge request" : "Publish review",
                     tone: "command",
+                    restsOn: request,
                     action: async () => {
                       await ctx.run("Request updated", () =>
                         post(
                           `/git/forge/requests/${number}/action`,
-                          { action, method, body: sendsComment ? body : "", sha: r.sha },
-                          { query: { path: ctx.repoPath } },
+                          {
+                            action,
+                            method,
+                            body: sendsComment ? body : "",
+                            sha: action === "comment" ? r.sha : current.sha,
+                          },
+                          { query },
                         ).then(() => ({ command: "Provider request", ok: true, output: "" })),
                       )
                       if (sendsComment) setBody("")

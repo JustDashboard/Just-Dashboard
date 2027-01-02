@@ -6,7 +6,9 @@ import {
   FRESH_MS,
   KEEP_MS,
   SWEEP_MS,
+  answers as tab,
   changesSomething,
+  changing,
   createAnswers,
   mayKeep,
 } from "./answers"
@@ -15,7 +17,7 @@ function store(options = {}) {
   const clock = { now: 1_000_000 }
   const answers = createAnswers({ now: () => clock.now, ...options })
   const keep = (address, text = "{}") =>
-    answers.keep(address, { text, size: text.length }, answers.mark())
+    answers.keep(address, { text, size: text.length }, answers.mark(address))
   return { answers, keep, clock }
 }
 
@@ -94,6 +96,15 @@ test("a change to an account's own settings leaves the host's readings", () => {
   expect(answers.recall("/audit/?limit=50")).toBeUndefined()
 })
 
+test("a change to hub sign-in withdraws both the account answer and the hub grant", () => {
+  const { answers, keep } = store()
+  for (const path of ["/dashboard/hub", "/account/profile", "/audit/", "/jobs"]) keep(path)
+  answers.hear({ changed: "/account/hub-signin" })
+  for (const path of ["/dashboard/hub", "/account/profile", "/audit/"])
+    expect(answers.recall(path)).toBeUndefined()
+  expect(answers.recall("/jobs")).toBeDefined()
+})
+
 test("starring or colouring a folder leaves everything but the folders it is listed with", () => {
   for (const path of ["/files/bookmarks", "/files/colours", "/files/colours/default"]) {
     const { answers, keep } = store()
@@ -115,27 +126,107 @@ test("an answer that set off before a change and lands after it is not kept", ()
   expect(answers.recall("/docker/containers/")).toBeUndefined()
 })
 
-test("a request that only asks changes nothing", () => {
-  expect(changesSomething("/network/firewall/preview")).toBe(false)
-  expect(changesSomething("/network/firewall/rules")).toBe(true)
-  const { answers, keep } = store()
-  keep("/deploy/")
-  answers.changed("/deploy/7/env/preview?x=1")
-  expect(answers.recall("/deploy/")).toBeDefined()
+test("only an exact read-only POST route is exempt from tracking", () => {
+  expect(changesSomething("/assistant/models", "POST")).toBe(false)
+  expect(changesSomething("/assistant/providers/custom/activate", "POST")).toBe(true)
+  expect(changesSomething("/assistant/preferences", "PUT")).toBe(true)
+  expect(changesSomething("/proxy/sites/preflight", "POST")).toBe(false)
+  expect(changesSomething("/proxy/sites/preflight", "PUT")).toBe(true)
+  expect(changesSomething("/proxy/sites/", "POST")).toBe(true)
+  expect(changesSomething("/deploy/drafts/test/preflight", "POST")).toBe(true)
+  expect(changesSomething("/firewall/plans/preview?x=1", "POST")).toBe(false)
+  expect(changesSomething("/docker/stacks/my-app/validate", "post")).toBe(false)
+  expect(changesSomething("/deploy/import/preview", "POST")).toBe(false)
+  expect(changesSomething("/git/patch/check?path=%2Fsrv", "POST")).toBe(false)
+  expect(changesSomething("/network/dns/dnssec-chain", "POST")).toBe(false)
+  expect(changesSomething("/databases/57/mongo/document", "POST")).toBe(false)
+  expect(changesSomething("/databases/57/mongo/validation/check", "POST")).toBe(false)
+  for (const method of ["DELETE", "PUT", "PATCH"])
+    expect(changesSomething("/firewall/plans/preview", method)).toBe(true)
+  for (const path of [
+    "/docker/volumes/preview",
+    "/another/validate",
+    "/docker/stacks/a/b/validate",
+    "/git/patch/import",
+    "/git/patch/stage",
+    "/network/dns/",
+    "/databases/57/rows",
+    "/databases/57/seed",
+    "/databases/57/query",
+    "/databases/x/mongo/document",
+    "/databases/57/mongo/documents",
+    "/databases/57/mongo/documents/clone",
+    "/databases/57/mongo/validation",
+  ])
+    expect(changesSomething(path, "POST")).toBe(true)
+})
+
+test("a recorded query only retires the audit trail, including in another tab", () => {
+  for (const path of [
+    "/assistant/models",
+    "/proxy/sites/preflight",
+    "/certificates/decode",
+    "/databases/57/orm",
+    "/databases/57/explain/index-candidates",
+    "/deploy/7/removal-plan",
+    "/firewall/plans/preview",
+    "/network/protection/preview",
+  ]) {
+    const audit = "/audit/?limit=5"
+    const settings = "/assistant"
+    const keep = (address) => tab.keep(address, { text: "{}", size: 2 }, tab.mark(address))
+    keep(audit)
+    keep(settings)
+    const finished = changing(path, "POST")
+    finished()
+    expect(tab.recall(audit)).toBeUndefined()
+    expect(tab.recall(settings)).toBeDefined()
+    keep(audit)
+    expect(tab.recall(audit)).toBeDefined()
+    tab.hear({ changed: "/audit/" })
+    expect(tab.recall(audit)).toBeUndefined()
+    expect(tab.recall(settings)).toBeDefined()
+    changing(path, "PUT")()
+    expect(tab.recall(settings)).toBeUndefined()
+  }
+})
+
+test("a recorded preview cannot restart a save in this tab or another", () => {
+  const before = tab.mark()
+  const audit = tab.mark("/audit/?limit=5")
+  changing("/proxy/settings/preview", "POST")()
+  expect(tab.mark()).toBe(before)
+  expect(tab.mark("/files/places")).toBe(before)
+  expect(tab.mark("/audit/")).not.toBe(audit)
+  tab.hear({ changed: "/audit/" })
+  expect(tab.mark()).toBe(before)
+  const after = tab.mark("/audit/")
+  tab.changed("/files/bookmarks")
+  expect(tab.mark()).not.toBe(before)
+  expect(tab.mark("/audit/")).not.toBe(after)
+})
+
+test("a question the server skips in the audit trail leaves existing reads alone", () => {
+  const mark = tab.mark()
+  for (const path of [
+    "/git/patch/check?path=%2Fsrv",
+    "/databases/57/mongo/validation/check",
+    "/databases/57/seed/plan",
+    "/databases/57/rows/sql",
+    "/network/dns/dnssec-chain",
+    "/network/protection/sessions/preview",
+  ]) {
+    changing(path, "POST")()
+    expect(tab.mark()).toBe(mark)
+  }
 })
 
 /**
- * Every request the dashboard sends as a POST whose last word says that it only asks. A star is
- * what the call fills in, which can be the beginning of the address too.
+ * The POST routes in use that only ask. A star is the parameter the call fills in.
  */
 const ASKING_POSTS = [
-  "*/explain",
-  "*/mongo/aggregate/preview",
-  "*/mongo/command/classify",
-  "*/mongo/count",
-  "*/mongo/explain",
-  "*/mongo/find",
-  "*/redis/classify",
+  "/assistant/models",
+  "/certificates/decode",
   "/certificates/import/inspect",
   "/certificates/issue/preview",
   "/databases/*/access/preview",
@@ -143,11 +234,25 @@ const ASKING_POSTS = [
   "/databases/*/explain/index-candidates",
   "/databases/*/explain/what-if",
   "/databases/*/imports/inspect",
+  "/databases/*/mongo/aggregate/preview",
+  "/databases/*/mongo/command/classify",
+  "/databases/*/mongo/count",
+  "/databases/*/mongo/document",
+  "/databases/*/mongo/explain",
+  "/databases/*/mongo/find",
+  "/databases/*/mongo/schema",
+  "/databases/*/mongo/validation/check",
+  "/databases/*/orm",
+  "/databases/*/redis/classify",
+  "/databases/*/rows/sql",
+  "/databases/*/seed/plan",
   "/deploy/*/removal-plan",
   "/deploy/game/import/preview",
   "/docker/containers/preview",
   "/docker/stacks/*/validate",
   "/firewall/plans/preview",
+  "/git/patch/check",
+  "/network/dns/dnssec-chain",
   "/network/dns/hosts/preview",
   "/network/dns/lookup",
   "/network/dns/tls-check",
@@ -161,6 +266,7 @@ const ASKING_POSTS = [
   "/network/routing/rules/preview",
   "/proxy/settings/preview",
   "/proxy/sites/import/preview",
+  "/proxy/sites/preflight",
   "/proxy/sites/preview",
   "/proxy/streams/preview",
   "/proxy/validate",
@@ -176,19 +282,22 @@ test("every POST that passes for a question is one somebody has looked at", asyn
     /\/(preview|validate|explain|what-if|index-candidates|count|find|lookup|probe|inspect|classify|tls-check|verification-plan|removal-plan)$/
   for await (const file of new Glob("**/*.{ts,tsx}").scan(join(import.meta.dir, ".."))) {
     const source = await Bun.file(join(import.meta.dir, "..", file)).text()
-    for (const [, , literal] of source.matchAll(
+    for (const [, call, literal] of source.matchAll(
       /\b(post|postForm|postFile|put|patch|del|api|request|send)(?:<[^()]*?>)?\(\s*(`[^`]*`|"[^"\n]*")/g,
     )) {
       const path = literal
         .slice(1, -1)
+        // The database clients also spell their prefix through at(id) and base(id).
+        .replace(/^\$\{(?:at|base)\([^}]+\)\}/, "/databases/*")
         .replace(/\$\{[^}]*\}/g, "*")
         .split("?", 1)[0]
-      if (!changesSomething(path)) asking.add(path)
+      const method = call.startsWith("post") ? "POST" : call
+      if (!changesSomething(path.replaceAll("*", "7"), method)) asking.add(path)
       else if (says.test(path)) acting.add(path)
     }
   }
   // A new one here: read its handler in `backend/internal/api`. One that changes nothing joins the
-  // first list. One that does joins the second, and `ACTS` in `answers.ts`.
+  // first list and `ASKS_ONLY` in `answers.ts`. One that does joins the second.
   expect([...asking].sort()).toEqual([...ASKING_POSTS].sort())
   expect([...acting].sort()).toEqual([...ACTING_POSTS].sort())
   // It reads every source file, which on a busy machine takes longer than the usual five seconds.
@@ -196,10 +305,7 @@ test("every POST that passes for a question is one somebody has looked at", asyn
 
 test("a preview built for a pull request and a plan that was measured are changes", () => {
   for (const path of ["/deploy/7/pull-requests/12/preview", "/databases/4/explain"]) {
-    const { answers, keep } = store()
-    keep("/deploy/7/environments")
-    answers.changed(path)
-    expect(answers.recall("/deploy/7/environments")).toBeUndefined()
+    expect(changesSomething(path, "POST")).toBe(true)
   }
 })
 
@@ -216,6 +322,25 @@ test("what is read to decide with, and who is signed in, are never kept", () => 
   expect(mayKeep("/docker/containers/?view=summary")).toBe(true)
 })
 
+test("a poll can reuse an input until it changes, is refused or loses its session", () => {
+  const { answers, keep } = store()
+  const address = "/deploy/7"
+  keep(address, "[1]")
+  const input = answers.receipt(address, "[1]")
+  keep(address, "[1]")
+  expect(input.current).toBe(true)
+  keep(address, "[2]")
+  expect(input.current).toBe(false)
+  expect(answers.receipt(address, "[1]").current).toBe(false)
+  const current = answers.receipt(address, "[2]")
+  answers.refused(address, { status: 404 })
+  expect(current.current).toBe(false)
+  keep(address, "[3]")
+  const again = answers.receipt(address, "[3]")
+  answers.forget()
+  expect(again.current).toBe(false)
+})
+
 test("a refusal drops that address and what was made of it", () => {
   const { answers, keep } = store()
   keep("/deploy/7")
@@ -225,6 +350,26 @@ test("a refusal drops that address and what was made of it", () => {
   expect(answers.recall("made")).toBeUndefined()
   expect(answers.recall("/deploy/7")).toBeUndefined()
   expect(answers.recall("/deploy/")).toBeDefined()
+})
+
+test("a refusal reaches the same list under refresh=1, including a late derived result", () => {
+  const { answers, keep } = store()
+  const path = "/github/connections/1/pulls?page=1"
+  const alias = path + "&refresh=1"
+  keep(path, "[1]")
+  keep("/other")
+  const mark = answers.mark()
+  const derived = () => answers.keep("made", { made: 1, size: 1, reads: [alias, "/other"] }, mark)
+  derived()
+  expect(answers.recall("made")?.made).toBe(1)
+  const dropped = []
+  answers.onDropped((reaches) => dropped.push([reaches(alias), reaches("/other")]))
+  answers.refused(path, { status: 404 })
+  expect(answers.recall("made")).toBeUndefined()
+  expect(dropped).toEqual([[true, false]])
+  derived()
+  expect(answers.recall("made")).toBeUndefined()
+  expect(answers.recall("/other")).toBeDefined()
 })
 
 test("an account refused what it was allowed before is drawn nothing from memory", () => {

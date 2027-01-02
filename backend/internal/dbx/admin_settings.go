@@ -1023,7 +1023,9 @@ func (mssqlDialect) AllSettings(ctx context.Context, db *sql.DB) ([]Setting, err
 			s.Source, s.Context = "dynamic", "dynamic"
 		}
 		s.RestartRequired = !dynamic
-		s.PendingRestart = configured != s.Value
+		// Dynamic options can differ even at their defaults, for example
+		// max server memory (MB) can run at 2147483647 when set to 0.
+		s.PendingRestart = s.RestartRequired && configured != s.Value
 		if s.PendingRestart {
 			s.PendingValue = configured
 		}
@@ -1115,7 +1117,7 @@ func (mssqlDialect) SetSetting(ctx context.Context, db *sql.DB, current Setting,
 		return nil, err
 	}
 	out.Value = configured
-	if configured != inUse {
+	if current.RestartRequired && configured != inUse {
 		out.RestartRequired = true
 		out.Note = "Stored; SQL Server applies this option when it is next restarted."
 	}

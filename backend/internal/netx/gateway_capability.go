@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 )
 
 // gatewaySysRoot and gatewayClassNet are where the gateway reads kernel
@@ -349,9 +351,11 @@ func isAdmissionMarkMatch(raw json.RawMessage) bool {
 	return json.Unmarshal(left.And[0], &ct) == nil && ct.CT.Key == "mark" && json.Unmarshal(left.And[1], &mask) == nil && mask == 0xff000000
 }
 
-// ufwActive reports whether ufw is managing the host's filtering.
+// ufwActive reports whether ufw is managing the host's filtering, from the
+// listing the firewall module asks for too, so a page that needs both has ufw
+// started once.
 func ufwActive(ctx context.Context) bool {
-	out, err := run(ctx, "ufw", "status")
+	out, err := netsec.UFWStatus(ctx, run, "numbered")
 	return err == nil && strings.Contains(out, "Status: active")
 }
 

@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 
-import { errorMessage, post } from "@/lib/api"
+import { ApiError, errorMessage, post } from "@/lib/api"
+import { mergeChanged, pullTarget, repositoryLabel } from "@/lib/git-pull-target"
 import { notify } from "@/lib/toast"
 import { SourceMerge } from "@/components/git/glyphs"
 import type { GitPullRequest } from "@/lib/types"
@@ -92,10 +93,10 @@ export function MergePullDialog({
   onOpenChange,
   repoPath,
   login,
-  repository,
   endpoint,
-  headSha,
   pull,
+  current,
+  onRefresh,
   onMerged,
 }: {
   open: boolean
@@ -103,33 +104,40 @@ export function MergePullDialog({
   /** The checkout whose owner merges; left out where the dashboard's own account does. */
   repoPath?: string
   login?: string
-  repository?: string
   /** The route to post to, where it is not the Git page's. */
   endpoint?: string
-  /** The commit the merge is pinned to. */
-  headSha?: string
+  /** The request the reader confirmed and the latest answer from the same view. */
   pull: GitPullRequest
+  current: GitPullRequest | undefined
+  onRefresh?: () => void
   onMerged: (result?: MergeResult) => void
 }) {
   const [method, setMethod] = useState("merge")
   const [deleteBranch, setDeleteBranch] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [refusedTarget, setRefusedTarget] = useState(false)
+  const changed = refusedTarget || mergeChanged(pull, current)
+  const target = pullTarget(pull)
 
   const merge = async () => {
+    if (busy || changed) return
     setBusy(true)
     setError(undefined)
     try {
       const result = await post<MergeResult | undefined>(
         endpoint ?? `/git/github/pulls/${pull.number}/merge`,
-        { method, deleteBranch, headSha },
+        { method, deleteBranch, ...target },
         { query: repoPath ? { path: repoPath } : undefined },
       )
       notify.success(`Merged #${pull.number}`, { description: pull.title })
       onMerged(result ?? undefined)
       onOpenChange(false)
     } catch (err) {
-      setError(errorMessage(err))
+      if (err instanceof ApiError && err.code === "pull_request_changed") {
+        setRefusedTarget(true)
+        onRefresh?.()
+      } else setError(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -148,7 +156,7 @@ export function MergePullDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={merge} disabled={busy} pending={busy}>
+          <Button onClick={merge} disabled={busy || changed} pending={busy}>
             <SourceMerge className="size-4" />
             Merge on GitHub
           </Button>
@@ -162,10 +170,15 @@ export function MergePullDialog({
             pull.fork && pull.headRepository ? pull.headRepository + ":" + pull.head : pull.head
           }
           base={pull.base}
-          sha={headSha}
+          sha={pull.headSha}
           login={login}
-          repository={repository}
+          repository={repositoryLabel(target.repository)}
         />
+        {changed && (
+          <p role="alert" className="text-body text-warning">
+            This request changed. Cancel and review #{pull.number} again before merging.
+          </p>
+        )}
         {error && (
           <Notice title="GitHub refused the merge" tone="danger">
             <span className="break-words whitespace-pre-wrap">{error}</span>

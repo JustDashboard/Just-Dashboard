@@ -85,6 +85,33 @@ test("a plain read has no name of its own: its answers are what is kept", () => 
   expect(nameOf(async (signal) => get("/rows", undefined, signal), [{}])).toBeUndefined()
 })
 
+test("a result made after an await also depends on the later addresses", () => {
+  const read = async (signal) => {
+    const first = await get("/rows", undefined, signal)
+    return get(`/details/${first.id}`, undefined, signal)
+  }
+  const asked = nameOf(read, [])
+  expect(asked.reads).toEqual(["/rows"])
+  keep("/rows", { id: 5 })
+  keep("/details/5", { name: "before" })
+  const said = new Map([
+    ["/rows", {}],
+    ["/details/5", {}],
+  ])
+  const remember = () => rememberMade(asked, "before", { size: 30, said }, answers.mark())
+  remember()
+  expect(recall(read, []).data).toBe("before")
+  keep("/details/5", { name: "before" })
+  expect(recall(read, []).data).toBe("before")
+  keep("/details/5", { name: "changed" })
+  expect(recall(read, [])).toEqual({})
+  remember()
+  answers.refused("/details/5", { status: 404 })
+  expect(recall(read, [])).toEqual({})
+  remember()
+  expect(recall(read, [])).toEqual({})
+})
+
 test("nothing but a read is answered, and nothing else is sent", () => {
   keep("/run", { ok: true })
   expect(recall(() => post("/run", {}), [])).toEqual({})

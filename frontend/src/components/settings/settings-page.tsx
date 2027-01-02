@@ -50,7 +50,9 @@ export function SettingsPage({
               </>
             }
           >
-            <Answered by={state.read}>{children(configuration)}</Answered>
+            <Answered by={state.read} revisionProtected>
+              {children(configuration)}
+            </Answered>
           </SettingsColumn>
         )}
       </ConfigurationState>

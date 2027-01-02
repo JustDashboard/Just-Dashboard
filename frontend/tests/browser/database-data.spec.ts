@@ -981,6 +981,27 @@ test("a table without a key is edited by its whole row, and says so", async ({ p
 
 /* -------------------------------------------------------- unsaved changes */
 
+test("Open as query asks before leaving an edit on a table without a key", async ({ page }) => {
+  const { sent } = await mockEditor(page, { details: { items: { primaryKey: [] } } })
+  await page.goto(ITEMS)
+  await expect(grid(page)).toContainText("A row is found by all of its values")
+  await edit(page, 0, 1, "Staged")
+  await expect(bar(page)).toContainText("1 change")
+  await headMenu(page, "Open as query", { opens: "dialog" })
+  const guard = page.getByRole("dialog", { name: "Unapplied changes" })
+  await expect(guard).toContainText("Leaving the table editor")
+  const keep = guard.getByRole("button", { name: "Keep editing" })
+  await expect(keep).toBeFocused()
+  await keep.click()
+  await expect.poll(() => where(page)).toBe(ITEMS)
+  await expect(cell(page, 0, 1)).toHaveText("Staged")
+  await expect(bar(page)).toContainText("1 change")
+  await headMenu(page, "Open as query", { opens: "dialog" })
+  await guard.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL(/\/databases\/1\/query(?:\?|$)/)
+  expect(applied(sent)).toEqual([])
+})
+
 test("staged edits are asked about before the table, its rows or the editor are left", async ({
   page,
 }) => {
@@ -1877,12 +1898,15 @@ test("an upsert says what makes two rows the same, and a file becomes a new tabl
   // The primary key unless the reader says otherwise; a unique index is offered, a plain one not.
   await expect.poll(() => sent.imports.at(-1)?.options.mode).toBe("upsert")
   expect(sent.imports.at(-1)?.options.conflict).toBeUndefined()
-  await into.getByRole("combobox", { name: "What rows are matched by" }).click()
+  const matchBy = into.getByRole("combobox", { name: "What rows are matched by" })
+  await matchBy.click()
   await expect(page.getByRole("option")).toHaveCount(2)
   const nameKey = page.getByRole("option", { name: "name", exact: true })
   await expect(nameKey).toContainText("items_name_key")
   await nameKey.click()
   await expect.poll(() => sent.imports.at(-1)?.options.conflict).toEqual({ columns: ["name"] })
+  // The closing list keeps Escape until it returns focus to the field.
+  await expect(matchBy).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(into).toHaveCount(0)
 
@@ -3052,6 +3076,31 @@ for (const phone of [false, true]) {
     test.use({
       hasTouch: phone,
       viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    })
+
+    test("Keep editing returns to the rows even after a slow dialog exit", async ({ page }) => {
+      await mockEditor(page)
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      await page.goto(ITEMS)
+      if (phone) await editCard(page, 1, "name", "Renamed")
+      else await edit(page, 1, 1, "Renamed")
+      await expect(bar(page)).toContainText("1 change — 1 edited")
+      if (phone) await showPane(page, "Tables")
+      const other = page.getByRole("link", { name: /^other/ })
+      if (phone) await other.tap()
+      else await other.click()
+      const guard = page.getByRole("dialog", { name: "Unapplied changes" })
+      await expect(guard.getByRole("button", { name: "Keep editing" })).toBeFocused()
+      // The exit can outlast the time allowed for another dialog to take its place.
+      await page.addStyleTag({
+        content:
+          '[data-slot="dialog-content"][data-state="closed"] { animation-duration: 2.5s !important }',
+      })
+      await page.keyboard.press("Escape")
+      await expect(guard).toHaveAttribute("data-state", "closed")
+      await expect(guard).toHaveCount(0)
+      if (phone) await expect(card(page, 1)).toBeFocused()
+      else await expect.poll(() => inGrid(page)).toBe(true)
     })
 
     test("Review them previews only the edited row and Cancel returns to items", async ({

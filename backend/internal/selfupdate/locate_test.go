@@ -2,6 +2,7 @@ package selfupdate
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -177,6 +178,98 @@ func TestProjectSurvivesAnInvalidCheckout(t *testing.T) {
 	}
 	if !s.ProtectsProject(t.Context(), "panel") {
 		t.Fatal("lost project identity without a git checkout")
+	}
+}
+
+// A page can leave while it waits for the background listing. The next
+// caller may be checking whether a container can be shared on the tailnet.
+func TestCancelledSharedDiscoveryDoesNotHideTheDashboard(t *testing.T) {
+	first, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	dir := checkout(t)
+	panel := Sibling{Service: "backend", Project: "panel", Image: "just-dashboard-backend:latest", WorkDir: dir}
+	reports := 0
+	s := New(Options{DataDir: t.TempDir(), UpdateDir: dir, List: lister(panel),
+		Kept: func(ctx context.Context) ([]Sibling, error) {
+			reports++
+			if reports == 1 {
+				cancel()
+				return nil, ctx.Err()
+			}
+			return []Sibling{panel}, nil
+		}})
+	if got := s.Report(first, Cached).Install; got.Supported || got.Reason == "" {
+		t.Errorf("cancelled discovery accepted an explicit checkout: %+v", got)
+	}
+	if !s.ProtectsProject(t.Context(), "panel") || s.ProtectsProject(t.Context(), "other") {
+		t.Error("the next listing must protect exactly the dashboard's project")
+	}
+	if loc, err := s.Location(t.Context()); err != nil || loc.Project != "panel" || reports != 1 {
+		t.Fatalf("fresh discovery: %+v, %v, %d background listings", loc, err, reports)
+	}
+	for range 2 {
+		if got := s.Report(t.Context(), Cached).Install; !got.Supported || reports != 2 {
+			t.Fatalf("wanted one retry and reuse of the report: %+v, %d background listings", got, reports)
+		}
+	}
+}
+
+func TestReportDiscoveryCannotClearProjectOrComposeGuards(t *testing.T) {
+	dir := checkout(t)
+	panel := Sibling{Service: "backend", Project: "panel", Image: "just-dashboard-backend:latest",
+		WorkDir: dir, ConfigFiles: []string{"docker-compose.yml", "override.yml"}}
+	s := New(Options{DataDir: t.TempDir(), UpdateDir: dir, Kept: noContainers, List: lister(panel)})
+	if got := s.Report(t.Context(), Cached).Install; !got.Supported {
+		t.Fatalf("report without a match: %+v", got)
+	}
+	if !s.ProtectsProject(t.Context(), "panel") {
+		t.Error("an older background listing allowed sharing the dashboard")
+	}
+	if loc, err := s.discovery(t.Context()).checkout(); err != nil || loc.Project != "panel" {
+		t.Errorf("ownership repair missed the running project: %+v, %v", loc, err)
+	}
+	if loc, err := s.Location(t.Context()); err == nil || loc != nil || !strings.Contains(err.Error(), "multiple Compose files") {
+		t.Fatalf("an older background listing bypassed Compose overrides: %+v, %v", loc, err)
+	}
+}
+
+func TestProjectProtectionNeedsACompleteListing(t *testing.T) {
+	if !New(Options{}).ProtectsProject(t.Context(), "panel") {
+		t.Error("allowed sharing without a container lister")
+	}
+	dir := checkout(t)
+	unavailable := true
+	s := New(Options{DataDir: t.TempDir(), UpdateDir: dir, List: func(context.Context) ([]Sibling, error) {
+		if unavailable {
+			return nil, errors.New("Docker unavailable")
+		}
+		return nil, nil
+	}})
+	if s.ProtectsProject(t.Context(), "") {
+		t.Fatal("checked a container outside Compose")
+	}
+	if !s.ProtectsProject(t.Context(), "panel") {
+		t.Error("allowed sharing when the listing failed")
+	}
+	if loc, err := s.discovery(t.Context()).checkout(); err == nil || loc != nil {
+		t.Errorf("failed listing allowed ownership repair: %+v, %v", loc, err)
+	}
+	if loc, err := s.Location(t.Context()); err == nil || loc != nil {
+		t.Errorf("failed listing accepted an explicit checkout: %+v, %v", loc, err)
+	}
+	unavailable = false
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if !s.ProtectsProject(cancelled, "panel") {
+		t.Error("accepted a listing despite cancellation")
+	}
+	// A successful listing without a match is a manual install. It can
+	// use JD_UPDATE_DIR and has no Compose project to protect.
+	if s.ProtectsProject(t.Context(), "panel") {
+		t.Error("refused an unrelated project after an empty listing")
+	}
+	if loc, err := s.Location(t.Context()); err != nil || loc.Dir != dir {
+		t.Fatalf("manual install: %+v, %v", loc, err)
 	}
 }
 

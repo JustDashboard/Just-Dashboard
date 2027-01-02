@@ -6,11 +6,13 @@ import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { copyText } from "@/lib/clipboard"
 import { unifiedDiff } from "@/lib/diff"
+import { onWorkingStateCleared } from "@/lib/view-state"
 import type { FileContent } from "@/lib/types"
 import { CodeEditor } from "@/components/code-editor"
 import { ContentConflict } from "@/components/files/content-conflict"
 import { DiffView } from "@/components/diff-view"
 import { PreviewHeader } from "@/components/git/preview-header"
+import { editFileDraft, settleFileDraft, settleFileRead } from "@/components/git/file-drafts"
 import type { PreviewContext } from "@/components/git/preview-panel"
 import { FloppyDisk } from "@/components/icons"
 import { LoadingRows } from "@/components/loading"
@@ -32,13 +34,15 @@ export function FilePreview({
   onClose: () => void
   onChanged: () => void
 }) {
-  const [held] = useState(() => ctx.fileDrafts?.[path])
+  const [held] = useState(() => ctx.fileDrafts[path])
   const [file, setFile] = useState<FileContent | undefined>(held?.original)
   const [draft, setDraft] = useState(held?.content ?? "")
   const [error, setError] = useState<Error>()
   const [attempt, setAttempt] = useState(0)
   const reading = useRef<AbortController | null>(null)
-  const [saving, setSaving] = useState(false)
+  const refreshing = useRef<AbortController | null>(null)
+  const activeDraft = ctx.fileDrafts[path]
+  const saving = Boolean(activeDraft?.saving)
   const [conflict, setConflict] = useState(false)
   const [reviewing, setReviewing] = useState(held?.reviewing ?? false)
   // Monaco's input depends on the browser. Return to the element that had
@@ -51,11 +55,36 @@ export function FilePreview({
     editorInput.current?.focus({ preventScroll: true })
   }, [reviewing])
 
+  // A review or discard belongs to this editor and this particular edit.
+  // The memory store outlives both, including across a close and reopen.
+  useLayoutEffect(() => () => refreshing.current?.abort(), [path, activeDraft])
+  useEffect(() => onWorkingStateCleared(() => refreshing.current?.abort()), [])
+
   // A held draft may be saved before its background revision check finishes.
   // Never let that old response replace a successful save or disk reload.
   useEffect(() => {
     const controller = new AbortController()
     reading.current = controller
+    // Reopening during Save must follow that write. Reading from disk now
+    // could put the previous revision back under the next edit.
+    if (held?.saving) {
+      void held.saving.then(
+        (saved) => {
+          if (controller.signal.aborted) return
+          setFile(saved)
+          setReviewing(false)
+        },
+        (err) => {
+          if (
+            !controller.signal.aborted &&
+            err instanceof ApiError &&
+            err.code === "content_conflict"
+          )
+            setConflict(true)
+        },
+      )
+      return () => controller.abort()
+    }
     get<FileContent>("/files/read", { path }, controller.signal)
       .then((f) => {
         if (controller.signal.aborted) return
@@ -71,60 +100,67 @@ export function FilePreview({
     return () => controller.abort()
   }, [held, path, attempt])
 
-  const dirty = file !== undefined && draft !== file.content
+  const dirty = saving || (file !== undefined && draft !== file.content)
 
   const save = async () => {
     if (!file || file.binary || !canWrite || saving || !dirty) return
-    setSaving(true)
+    if (!file.revision) {
+      notify.error("Could not save", new Error("Reopen the file to read its revision."))
+      return
+    }
+    const write = put<{ revision: string }>("/files/write", {
+      path,
+      content: draft,
+      expectedRevision: file.revision,
+    }).then(({ revision }) => ({ ...file, content: draft, revision }))
+    ctx.onFileDraft(path, (current) => current && { ...current, saving: write })
     try {
-      const result = await put<{ revision?: string }>("/files/write", {
-        path,
-        content: draft,
-        expectedRevision: file.revision,
-      })
+      const saved = await write
       notify.success("Saved", { description: path })
       reading.current?.abort()
       setError(undefined)
-      setFile((f) => (f ? { ...f, content: draft, revision: result.revision } : f))
-      ctx.onFileDraft?.(path)
+      setFile(saved)
+      ctx.onFileDraft(path, (current) => settleFileDraft(current, write, saved))
       setConflict(false)
       setReviewing(false)
       // A save can change the working tree, so let the status refresh.
       onChanged()
     } catch (err) {
+      ctx.onFileDraft(path, (current) => settleFileDraft(current, write))
       if (err instanceof ApiError && err.code === "content_conflict") setConflict(true)
       else notify.error("Could not save", err)
-    } finally {
-      setSaving(false)
     }
   }
 
-  const refresh = async (discard = false) => {
+  const refresh = async (discard = false): Promise<void | "reported"> => {
+    refreshing.current?.abort()
+    const controller = new AbortController()
+    refreshing.current = controller
+    const stale = () => controller.signal.aborted || refreshing.current !== controller
     try {
-      const current = await get<FileContent>("/files/read", { path })
+      const current = await get<FileContent>("/files/read", { path }, controller.signal)
+      // The confirmation must not announce a discard that never happened.
+      if (stale()) return "reported"
       if (current.binary && !discard)
         throw new Error("The file is now binary. Reload it to inspect the current version.")
       reading.current?.abort()
       setError(undefined)
       setFile(current)
-      if (discard) {
-        setDraft(current.content)
-        ctx.onFileDraft?.(path)
-      } else
-        ctx.onFileDraft?.(
-          path,
-          draft === current.content
-            ? undefined
-            : { content: draft, original: current, reviewing: true },
-        )
-      setReviewing(!discard && draft !== current.content)
+      if (discard || !activeDraft) setDraft(current.content)
+      ctx.onFileDraft(path, (stored) => settleFileRead(stored, activeDraft, current, discard))
+      setReviewing(!discard && !!activeDraft && activeDraft.content !== current.content)
       setConflict(false)
     } catch (err) {
+      if (stale()) return "reported"
       if (discard) throw err
       notify.error("Could not read the current file", err)
+    } finally {
+      if (refreshing.current === controller) refreshing.current = null
     }
   }
-  const discard = () =>
+  const discard = () => {
+    // The confirmation must keep the draft it names while the reader decides.
+    refreshing.current?.abort()
     ctx.confirm({
       title: "Discard your changes",
       description: (
@@ -137,6 +173,7 @@ export function FilePreview({
       sendsNothing: true,
       action: async () => refresh(true),
     })
+  }
 
   const name = path.split("/").pop() || path
   const state = !file
@@ -210,7 +247,11 @@ export function FilePreview({
             onClick={() => {
               returnToEditor.current = reviewing
               setReviewing(!reviewing)
-              ctx.onFileDraft?.(path, { content: draft, original: file, reviewing: !reviewing })
+              ctx.onFileDraft(path, () => ({
+                content: draft,
+                original: file,
+                reviewing: !reviewing,
+              }))
             }}
           >
             {reviewing ? "Edit draft" : "Review"}
@@ -262,13 +303,10 @@ export function FilePreview({
                 value={draft}
                 onChange={(content) => {
                   setDraft(content)
-                  ctx.onFileDraft?.(
-                    path,
-                    content === file.content ? undefined : { content, original: file },
-                  )
+                  ctx.onFileDraft(path, (current) => editFileDraft(current, file, content))
                 }}
                 language={file.language}
-                readOnly={!canWrite || saving}
+                readOnly={!canWrite}
               />
             </div>
           )}

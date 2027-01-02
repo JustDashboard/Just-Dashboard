@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useReadSession } from "@/hooks/use-auth"
 import { answers } from "@/lib/answers"
 import { wsUrl, type Query } from "@/lib/api"
 import { awaitAfter } from "@/lib/remembered"
@@ -98,6 +99,7 @@ export function standOn(at: number, dial?: () => void) {
  */
 export function useSocket(path: string, options: SocketOptions = {}) {
   const { enabled = true, answered = false } = options
+  const session = useReadSession()
   const [liveState, setState] = useState<SocketState>("closed")
   // A disabled socket is closed by definition; reporting that from the
   // parameter rather than from state avoids a render just to say so.
@@ -117,7 +119,7 @@ export function useSocket(path: string, options: SocketOptions = {}) {
     typeof options.query === "function" ? "query-factory" : JSON.stringify(options.query ?? {})
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || session.aborted) return
     let attempt = 0
     let openedAt = 0
     let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -133,6 +135,7 @@ export function useSocket(path: string, options: SocketOptions = {}) {
     }
 
     const connect = () => {
+      if (session.aborted) return
       setState("connecting")
       const query = handlers.current.query
       const ws = new WebSocket(wsUrl(path, typeof query === "function" ? query() : query))
@@ -178,7 +181,9 @@ export function useSocket(path: string, options: SocketOptions = {}) {
       handlers.current.onMessage?.(JSON.parse(last.text) as Envelope, { remembered: true })
     }
     connect()
-    return () => {
+    // A stream can publish several frames before React unmounts the old workspace. Close it
+    // immediately so a later frame cannot be remembered under the next session's mark.
+    const close = () => {
       standing.current?.answered()
       if (retryTimer) clearTimeout(retryTimer)
       const ws = socketRef.current
@@ -192,7 +197,12 @@ export function useSocket(path: string, options: SocketOptions = {}) {
       setState("closed")
       handlers.current.onClose?.({ byUs: true })
     }
-  }, [path, enabled, queryKey])
+    session.addEventListener("abort", close, { once: true })
+    return () => {
+      session.removeEventListener("abort", close)
+      close()
+    }
+  }, [path, enabled, queryKey, session])
   useEffect(() => {
     if (answered) standing.current?.answered()
   }, [answered])

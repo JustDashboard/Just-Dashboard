@@ -353,6 +353,14 @@ export async function mockDatabases(page: Page, options: DatabaseMock = {}) {
       return json(route, summaryOf(conn, options.summaries?.[conn.id]))
     }
     if (rest === "/ping") return json(route, { ok: true })
+    // Every SQL settings page checks for parameters awaiting a restart. Its
+    // own fixture can supply pending values when that is what the test covers.
+    if (rest === "/settings" && route.request().method() === "GET") {
+      return json(route, {
+        supported: conn.driver === "postgres" || conn.driver === "mysql",
+        settings: [],
+      })
+    }
     if (rest === "/resources" && route.request().method() === "GET") {
       return json(route, options.resources?.[conn.id] ?? resourcesOf(conn))
     }

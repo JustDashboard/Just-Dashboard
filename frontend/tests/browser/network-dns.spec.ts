@@ -905,6 +905,173 @@ test.describe("DNS", () => {
     expect(body.intent.ipv6).toMatchObject({ dns: ["fd00::53"], domains: ["~corp.example"] })
   })
 
+  test("split DNS still asks before discarding edits when a poll removes the form", async ({
+    page,
+  }) => {
+    await page.clock.install()
+    const mutations = await open(page, "/network/dns", {
+      overrides: { "/network/native/profiles/ens3": ens3Profile },
+    })
+    await page.getByRole("button", { name: "Edit split DNS for ens3" }).click()
+    const panel = page.getByRole("dialog", { name: "Split DNS for ens3" })
+    await panel.getByLabel("Routing domains").fill("corp.example")
+    await page.route("**/api/v1/network/native/profiles/ens3", (route) =>
+      route.fulfill({
+        json: { ...ens3Profile, editable: false, generation: undefined, intent: undefined },
+      }),
+    )
+    await page.clock.fastForward(31_000)
+    await expect(panel.getByText("This link's DNS is not edited here")).toBeVisible()
+    await page.keyboard.press("Escape")
+    const discard = page.getByRole("dialog", { name: "Discard changes?" })
+    await expect(discard).toContainText("split DNS on ens3")
+    await discard.getByRole("button", { name: "Cancel" }).click()
+    await panel.getByRole("button", { name: "Close", exact: true }).last().click()
+    await discard.getByRole("button", { name: "Discard", exact: true }).click()
+    await expect(panel).toHaveCount(0)
+    expect(mutations).toEqual([])
+  })
+
+  async function openSplitDNS(page: Page) {
+    await page.clock.install()
+    const mutations = await open(page, "/network/dns", {
+      overrides: { "/network/native/profiles/ens3": ens3Profile },
+    })
+    await page.getByRole("button", { name: "Edit split DNS for ens3" }).click()
+    const panel = page.getByRole("dialog", { name: "Split DNS for ens3" })
+    await expect(panel.getByLabel("DNS servers")).toHaveValue("198.51.100.2")
+    const apply = panel.getByRole("button", { name: "Apply temporary split DNS" })
+    const refresh = async (domains: string[] = []) => {
+      await page.route("**/api/v1/network/native/profiles/ens3", (route) => {
+        if (route.request().method() !== "GET") return route.fallback()
+        return json(route, {
+          ...ens3Profile,
+          generation: "gen-ens3-2",
+          intent: {
+            ipv4: { ...ens3Profile.intent.ipv4, dns: ["198.51.100.3"], domains },
+            ipv6: { ...ens3Profile.intent.ipv6, domains },
+          },
+        })
+      })
+      await page.clock.fastForward(31_000)
+      await expect(panel.getByText("The native profile changed")).toBeVisible()
+      await expect(apply).toBeDisabled()
+    }
+    return { panel, apply, mutations, refresh }
+  }
+
+  test("an external DNS edit leaves an untouched split DNS form clean", async ({ page }) => {
+    const { panel, refresh } = await openSplitDNS(page)
+    await refresh()
+    await panel.getByRole("button", { name: "Cancel" }).click()
+    await expect(panel).toHaveCount(0)
+    await expect(page.getByRole("dialog", { name: "Discard changes?" })).toHaveCount(0)
+  })
+
+  test("split DNS applies only the edited routing domains over the latest servers", async ({
+    page,
+  }) => {
+    const { panel, apply, mutations, refresh } = await openSplitDNS(page)
+    await panel.getByLabel("Routing domains").fill("corp.example")
+    await refresh()
+    await panel.getByRole("button", { name: "Use the latest profile" }).click()
+    await expect(panel.getByLabel("DNS servers")).toHaveValue("198.51.100.3")
+    await expect(panel.getByLabel("Routing domains")).toHaveValue("corp.example")
+    await apply.click()
+    await page.getByRole("button", { name: "Apply temporary settings" }).click()
+    await expect.poll(() => mutations).toHaveLength(1)
+    expect(mutations).toEqual([
+      {
+        method: "PUT",
+        path: "/network/native/profiles/ens3",
+        body: {
+          generation: "gen-ens3-2",
+          intent: {
+            ipv4: { ...ens3Profile.intent.ipv4, dns: ["198.51.100.3"], domains: ["~corp.example"] },
+            ipv6: { ...ens3Profile.intent.ipv6, domains: ["~corp.example"] },
+          },
+        },
+      },
+    ])
+  })
+
+  test("split DNS holds Apply until each conflicting field has a decision", async ({ page }) => {
+    const { panel, apply, mutations, refresh } = await openSplitDNS(page)
+    await panel.getByLabel("Routing domains").fill("corp.example")
+    await panel.getByLabel("Search domains").fill("mine.example")
+    await refresh(["~other.example", "latest.example"])
+    await panel.getByRole("button", { name: "Use the latest profile" }).click()
+    const routing = panel.getByRole("group", { name: "Routing domains conflict" })
+    const search = panel.getByRole("group", { name: "Search domains conflict" })
+    await expect(routing).toContainText("other.example")
+    await expect(search).toContainText("latest.example")
+    await expect(apply).toBeDisabled()
+    await routing.getByRole("button", { name: "Keep my draft" }).click()
+    await expect(apply).toBeDisabled()
+    await search.getByRole("button", { name: "Use current value" }).click()
+    await expect(panel.getByLabel("Search domains")).toHaveValue("latest.example")
+    expect(mutations).toEqual([])
+    await apply.click()
+    await page.getByRole("button", { name: "Apply temporary settings" }).click()
+    await expect.poll(() => mutations).toHaveLength(1)
+    expect(mutations[0].body).toMatchObject({
+      generation: "gen-ens3-2",
+      intent: {
+        ipv4: { dns: ["198.51.100.3"], domains: ["~corp.example", "latest.example"] },
+        ipv6: { domains: ["~corp.example", "latest.example"] },
+      },
+    })
+  })
+
+  for (const [sheet, label, menu] of [
+    ["Split DNS for ens3", "Routing domains", ""],
+    ["Connect native DNS engine", "Connection name", "Connect a DNS engine"],
+    ["Review owned DNS setup", "Service name", "Review an owned setup"],
+  ] as const) {
+    test(`Search asks before leaving a changed ${sheet} sheet`, async ({ page }) => {
+      const mutations = await open(page, "/network/dns", {
+        overrides: { "/network/native/profiles/ens3": ens3Profile },
+      })
+      const settings = label === "Connection name"
+      if (settings) {
+        await choosePageView(page, "Settings")
+        await page.getByLabel("Names of record 1").fill("nas.lan edited")
+        await expect(saveBar(page)).toContainText("Host records")
+      }
+      if (menu) {
+        await page.getByRole("button", { name: "DNS actions" }).click()
+        await page.getByRole("menuitem", { name: menu }).click()
+      } else {
+        await page.getByRole("button", { name: "Edit split DNS for ens3" }).click()
+      }
+      const field = page.getByRole("dialog", { name: sheet }).getByLabel(label, { exact: true })
+      await field.fill("private.example")
+      const discard = page.getByRole("dialog", { name: "Discard changes?" })
+      const leave = async () => {
+        await page.keyboard.press("Control+k")
+        const search = page.getByRole("dialog", { name: "Command palette" })
+        const input = search.getByRole("combobox", { name: "Search dashboard" })
+        await input.fill("page: firewall")
+        await expect(search.getByRole("option", { selected: true })).toContainText("Firewall")
+        await input.press("Enter")
+        await expect(discard).toBeVisible()
+        await expect(page).toHaveURL(/\/network\/dns(\?|$)/)
+      }
+      await leave()
+      await discard.getByRole("button", { name: "Cancel" }).click()
+      await expect(field).toHaveValue("private.example")
+      await leave()
+      await discard.getByRole("button", { name: "Discard", exact: true }).click()
+      if (settings) {
+        const underlying = page.getByRole("dialog", { name: "Unsaved changes" })
+        await expect(underlying).toContainText("Host records")
+        await underlying.getByRole("button", { name: "Discard and go on" }).click()
+      }
+      await expect(page).toHaveURL(/\/network\/firewall$/)
+      expect(mutations).toEqual([])
+    })
+  }
+
   test("a link whose native owner is not edited here says why instead of offering a form", async ({
     page,
   }) => {
@@ -957,6 +1124,72 @@ test.describe("DNS", () => {
     await page.getByRole("button", { name: "Preview overlaps" }).click()
     await expect(page.getByText(/line 2, before the block, gives vps-edge-01/)).toBeVisible()
     expect(mutations.map((m) => m.path)).toEqual(["/network/dns/hosts/preview"])
+  })
+
+  for (const action of ["Preview overlaps", "Save"]) {
+    test(`a delayed ${action} preview cannot approve an edited host record`, async ({ page }) => {
+      const mutations = await open(page, "/network/dns?tab=settings")
+      const path = "**/api/v1/network/dns/hosts/preview"
+      const held = Promise.withResolvers<void>()
+      await page.route(
+        path,
+        async (route) => {
+          await held.promise
+          await route.fallback()
+        },
+        { times: 1 },
+      )
+      const names = page.getByLabel("Names of record 1")
+      await names.fill("printer.lan")
+      const sent = page.waitForRequest(path)
+      await page.getByRole("button", { name: action, exact: true }).click()
+      expect((await sent).postDataJSON().records[0].names).toEqual(["printer.lan"])
+      await names.fill("vps-edge-01")
+      const answer = page.waitForResponse(path)
+      held.resolve()
+      await (await answer).finished()
+      await stillFrame(page)
+      await expect(names).toHaveValue("vps-edge-01")
+      await expect(page.getByText(/No overlaps with each other/)).toHaveCount(0)
+      expect(mutations.map((m) => m.method)).toEqual(["POST"])
+
+      await save(page).click()
+      await expect(page.getByText(/line 2, before the block, gives vps-edge-01/)).toBeVisible()
+      expect(mutations.map((m) => m.method)).toEqual(["POST", "POST"])
+      await save(page).click()
+      await expect.poll(() => mutations.map((m) => m.method)).toEqual(["POST", "POST", "PUT"])
+      expect(mutations[2].body).toEqual(mutations[1].body)
+    })
+  }
+
+  test("a superseded preview cannot replace a newer overlap for the same host names", async ({
+    page,
+  }) => {
+    const mutations = await open(page, "/network/dns?tab=settings")
+    const path = "**/api/v1/network/dns/hosts/preview"
+    const held = Promise.withResolvers<void>()
+    await page.route(
+      path,
+      async (route) => {
+        await held.promise
+        await json(route, { ...route.request().postDataJSON(), added: [], removed: [], issues: [] })
+      },
+      { times: 1 },
+    )
+    await page.getByLabel("Names of record 1").fill("vps-edge-01")
+    const sent = page.waitForRequest(path)
+    const preview = page.getByRole("button", { name: "Preview overlaps" })
+    await preview.click()
+    await sent
+    await preview.click()
+    const overlap = page.getByText(/line 2, before the block, gives vps-edge-01/)
+    await expect(overlap).toBeVisible()
+    const answer = page.waitForResponse(path)
+    held.resolve()
+    await (await answer).finished()
+    await stillFrame(page)
+    await expect(overlap).toBeVisible()
+    expect(mutations.some((m) => m.method === "PUT")).toBe(false)
   })
 
   test("comparing over DNS over TLS with the DO bit sends both and shows transport and AD", async ({

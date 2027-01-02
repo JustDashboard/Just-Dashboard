@@ -99,6 +99,8 @@ use [`Segments`](tabs-chips-segments.md). A command belongs in a verb menu.
   `Field group`, name each control. `align` (`start` by default, or `end`) and
   `contentClassName` apply to the menu. A section selector can take `phoneTitle` so
   it stays open as a full screen through rotation. Leave it out for field choices.
+  On that screen Tab and Shift+Tab move between Back and the selected option. With no
+  enabled selection, they return to the first enabled option without choosing it.
 
 ## The verb
 
@@ -115,7 +117,7 @@ with `run`, the form a caller holds when it presses a verb itself (`verb.run()`)
 | `onNavigate` | remember a return position when the router follows an internal link in this tab. Copying the link and opening it in a new tab leave the current page alone. |
 | `inline` | drawn as a control of its own in a row or bar; the rest go behind the menu |
 | `progressive` | the word a row says while it runs: "Restarting" |
-| `danger`, `disabled`, `reason` | the destructive ink, a held verb and why it is held. A disabled item with a reason stays focusable so the keyboard can reach the explanation. |
+| `danger`, `disabled`, `reason` | the destructive ink, a held verb and why it is held. A disabled menu item with a reason stays focusable so the keyboard can reach the explanation. |
 | `group` | the part of a long menu it belongs to; a group opens under its name |
 | `shortcut` | the key at the end of the item, or a short reading such as the age of the data beside Refresh |
 | `hint` | an optional second line for the exact command or default expression a choice will use. Drawn by `MenuItemText`. |
@@ -132,8 +134,10 @@ tab, copied, and middle-clicked.
   `IconAction`s, the rest behind `VerbMenu`. `mode` is `plain` (always there), `reveal` (for a row
   whose last column is shared: they appear with the pointer, and are always there with no hover) or
   `dim` (for controls that own their column: drawn, quiet until the pointer is on the row). The
-  booleans `reveal` and `dim` are the old spelling, deprecated. All three use `PlainActions`
-  for spacing. On touch screens, leave 4px between 40px controls so each action has its own
+  booleans `reveal` and `dim` are the old spelling, deprecated. A disabled inline button with a
+  reason keeps its name and exposes the reason in its accessible description and hover tooltip.
+  Show the explanation on the page too, so it is available without hovering.
+  All three use `PlainActions` for spacing. On touch screens, leave 4px between 40px controls so each action has its own
   44px target, including the last action beside the menu.
 - **`VerbBar({ verbs, menuLabel })`** — a detail surface's controls: the inline verbs as named
   `xs` grey buttons (`short` where given), the rest behind the menu.

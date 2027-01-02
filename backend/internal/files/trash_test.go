@@ -907,3 +907,68 @@ func TestATrashFolderSwappedDuringALookupIsNotFollowed(t *testing.T) {
 		t.Fatalf("restore: %v", err)
 	}
 }
+
+func TestTrashEmptyMatchingChecksEveryHolderBeforeRemovingAny(t *testing.T) {
+	_, trash, root, _ := trashFixture(t, 30)
+	put := func(name string) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		writeFile(t, path, "kept", 0o600)
+		item, err := trash.Put(path, "ada")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item.ID
+	}
+	first, second := put("first"), put("second")
+	reviewed := []string{first, second}
+	assertRefused := func(ids []string) {
+		t.Helper()
+		gone, size, err := trash.EmptyMatching(ids)
+		if !errors.Is(err, ErrTrashChanged) || len(gone) != 0 || size != 0 {
+			t.Fatalf("empty against %v: removed %v (%d bytes), error %v", ids, gone, size, err)
+		}
+		list, err := trash.List()
+		if err != nil || len(list.Items) != 2 {
+			t.Fatalf("after refusal: %+v, %v", list, err)
+		}
+	}
+	assertRefused([]string{})
+	assertRefused([]string{first})
+	assertRefused([]string{first, first})
+	assertRefused([]string{first, second, "../outside"})
+	assertRefused([]string{first, second, strings.Repeat("a", 32)})
+	if _, err := trash.Restore(second, RestoreAsk, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	replacement := put("second")
+	assertRefused(reviewed)
+	gone, size, err := trash.EmptyMatching([]string{replacement, first})
+	if err != nil || len(gone) != 2 || size != 8 {
+		t.Fatalf("matching empty: %v, %d, %v", gone, size, err)
+	}
+	if list, err := trash.List(); err != nil || len(list.Items) != 0 {
+		t.Fatalf("after empty: %+v, %v", list, err)
+	}
+}
+
+func TestTrashEmptyMatchingLeavesUnlistedHoldersAlone(t *testing.T) {
+	_, trash, root, data := trashFixture(t, 30)
+	path := filepath.Join(root, "first")
+	writeFile(t, path, "kept", 0o600)
+	item, err := trash.Put(path, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder := filepath.Join(data, TrashFolderName, strings.Repeat("a", 32))
+	if err := os.Mkdir(holder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gone, _, err := trash.EmptyMatching([]string{item.ID})
+	if err != nil || len(gone) != 1 || gone[0] != item.ID {
+		t.Fatalf("matching empty with an unfinished put: %v, %v", gone, err)
+	}
+	if _, err := os.Stat(holder); err != nil {
+		t.Fatalf("the unfinished holder was removed: %v", err)
+	}
+}

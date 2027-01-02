@@ -700,6 +700,60 @@ test.describe("Password entry on a phone", () => {
   })
 })
 
+test("deleting a password file requires reviewing each new set of affected sites", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  let usedBy: string[] = []
+  const removed: string[] = []
+  await page.route(/\/api\/v1\/proxy\/auth-files\//, (route) => {
+    if (route.request().method() === "DELETE") {
+      removed.push(new URL(route.request().url()).search)
+      return route.fulfill({ status: 204 })
+    }
+    return json(route, [{ ...staging[0], usedBy }])
+  })
+  await page.goto("/proxy/sites")
+  await page.getByRole("button", { name: "More actions for staging" }).click()
+  await page.getByRole("menuitem", { name: "Delete file" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete staging" })
+  await expect(dialog).toContainText("No site names this file")
+  usedBy = ["first.example.com"]
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click()
+  const force = dialog.getByRole("button", { name: "Delete anyway" })
+  for (const site of ["first.example.com", "second.example.com"]) {
+    await expect(dialog).toContainText(site)
+    await expect(force).toBeDisabled()
+    expect(removed).toEqual([])
+    await dialog.getByRole("button", { name: "I have read it" }).click()
+    await expect(force).toBeEnabled()
+    // Nothing polls this list. Even a change just before pressing must be seen.
+    usedBy = ["second.example.com"]
+    await force.click()
+  }
+  await expect.poll(() => removed).toEqual(["?force=1"])
+})
+
+test("a missing password file keeps Delete closed even from its sheet", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  let present = true
+  const removed: string[] = []
+  await page.route(/\/api\/v1\/proxy\/auth-files\//, (route) => {
+    if (route.request().method() === "DELETE") removed.push(route.request().url())
+    return json(route, present ? staging : [])
+  })
+  await page.goto("/proxy/sites")
+  await page.getByRole("button", { name: "Open staging", exact: true }).click()
+  await page.getByRole("button", { name: "Delete file", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete staging" })
+  const remove = dialog.getByRole("button", { name: "Delete", exact: true })
+  present = false
+  await remove.click()
+  await expect(dialog).toContainText("no longer listed")
+  await expect(remove).toBeDisabled()
+  expect(removed).toEqual([])
+})
+
 test("a password file is one line, and its logins are in the sheet it opens", async ({ page }) => {
   await mockProxy(page, { included: true })
   const files = [

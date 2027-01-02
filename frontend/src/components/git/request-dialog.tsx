@@ -221,7 +221,7 @@ export function CreatePullDialog({
       ready={ready}
       onSubmit={async (values) => {
         if (!ready || !target || !head || !plan || !result) return
-        const pr = await post<GitPullRequest>(
+        const pr = await post<GitPullRequest & { trackingWarning?: string }>(
           "/git/github/pulls",
           {
             ...values,
@@ -237,7 +237,11 @@ export function CreatePullDialog({
           },
           { query },
         )
-        notify.success("Pull request opened", { description: pr.url })
+        if (pr.trackingWarning) {
+          notify.warning("Pull request opened", { description: pr.trackingWarning })
+        } else {
+          notify.success("Pull request opened", { description: pr.url })
+        }
         onCreated()
       }}
     >

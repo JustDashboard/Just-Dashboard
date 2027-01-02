@@ -12,7 +12,6 @@
 package netsec
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -862,16 +861,13 @@ var run = runOnHost
 func runOnHost(ctx context.Context, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := hostexec.CommandOnHost(ctx, name, args...)
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
-	if err := cmd.Run(); err != nil {
+	out, err := hostexec.CombinedOnHost(ctx, name, args...)
+	if err != nil {
 		var execErr *exec.Error
 		if errors.As(err, &execErr) {
 			return "", fmt.Errorf("%s is not installed on this host", name)
 		}
-		return buf.String(), fmt.Errorf("%s: %s", name, strings.TrimSpace(buf.String()))
+		return out, fmt.Errorf("%s: %s", name, strings.TrimSpace(out))
 	}
-	return buf.String(), nil
+	return out, nil
 }

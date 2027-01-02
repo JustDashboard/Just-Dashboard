@@ -18,6 +18,7 @@ type DefaultRoute struct {
 // DefaultRoutes reads the main table's default routes in both families, lowest
 // metric first, which is the order the kernel prefers them in.
 func DefaultRoutes(ctx context.Context) []DefaultRoute {
+	ahead(ctx, []string{"ip", "-j", "route", "show", "default"}, []string{"ip", "-j", "-6", "route", "show", "default"})
 	var out []DefaultRoute
 	for _, family := range []string{"inet", "inet6"} {
 		args := []string{"-j", "route", "show", "default"}

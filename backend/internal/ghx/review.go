@@ -31,7 +31,7 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-var fullSHA = regexp.MustCompile(`^[a-fA-F0-9]{40,64}$`)
+var fullSHA = regexp.MustCompile(`^[a-fA-F0-9]{40}([a-fA-F0-9]{24})?$`)
 
 // The repository's authenticated CLI context chooses the host; a request can
 // choose a page or request number, never an arbitrary API URL.
@@ -45,13 +45,9 @@ func (s *Service) repoAPI(ctx context.Context, dir string) (host, endpoint strin
 
 func repoAddress(r *Repo) (host, endpoint string, err error) {
 	u, err := url.Parse(r.URL)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.ContainsAny(r.NameWithOwner, "?%#\\") || len(strings.Split(r.NameWithOwner, "/")) != 2 {
+	if err != nil || u.Hostname() == "" || u.User != nil || !validRepoName(r.NameWithOwner) ||
+		!strings.HasPrefix(r.URL, "https://") || !strings.EqualFold(r.URL, "https://"+u.Host+"/"+r.NameWithOwner) {
 		return "", "", fmt.Errorf("GitHub returned an invalid repository address")
-	}
-	for _, part := range strings.Split(r.NameWithOwner, "/") {
-		if part == "" || part == "." || part == ".." {
-			return "", "", fmt.Errorf("invalid repository name")
-		}
 	}
 	return u.Host, "repos/" + r.NameWithOwner, nil
 }
@@ -93,46 +89,36 @@ type PullFiles struct {
 	Limited bool       `json:"limited"`
 }
 
-func (s *Service) PullFiles(ctx context.Context, dir string, number, page int, head string) (*PullFiles, error) {
-	if number < 1 || page < 1 || page > 30 || !fullSHA.MatchString(head) {
-		return nil, fmt.Errorf("a request, page and reviewed head SHA are required")
+func (s *Service) PullFiles(ctx context.Context, dir string, number, page int, target PullTarget) (*PullFiles, error) {
+	if page < 1 || page > 30 {
+		return nil, fmt.Errorf("invalid pull request file page")
 	}
-	p, err := s.ViewPull(ctx, dir, number)
-	if err != nil {
-		return nil, err
-	}
-	if p.HeadSHA != head {
-		return nil, fmt.Errorf("the pull request changed; reload it before reviewing")
-	}
-	host, endpoint, err := s.repoAPI(ctx, dir)
+	repo, p, err := s.reviewedPull(ctx, dir, number, target)
 	if err != nil {
 		return nil, err
 	}
 	rows := []PullFile{}
-	err = s.apiJSON(ctx, dir, host, fmt.Sprintf("%s/pulls/%d/files?per_page=100&page=%d", endpoint, number, page), nil, &rows)
+	err = s.apiJSON(ctx, dir, repo.host, fmt.Sprintf("%s/pulls/%d/files?per_page=100&page=%d", repo.endpoint, number, page), nil, &rows)
 	if err != nil {
 		return nil, err
 	}
-	latest, err := s.ViewPull(ctx, dir, number)
+	latest, err := s.checkoutPull(ctx, dir, repo, number)
 	if err != nil {
 		return nil, err
 	}
-	if latest.HeadSHA != head || latest.BaseSHA != p.BaseSHA {
-		return nil, fmt.Errorf("the pull request changed while loading; reload it")
+	if latest.HeadSHA != p.HeadSHA || latest.Base != p.Base || latest.BaseSHA != p.BaseSHA {
+		return nil, ErrPullChanged
 	}
-	return &PullFiles{HeadSHA: head, Files: rows, HasMore: page < 30 && page*100 < p.Files, Limited: p.Files > 3000}, nil
+	return &PullFiles{HeadSHA: p.HeadSHA, Files: rows, HasMore: page < 30 && page*100 < p.Files, Limited: p.Files > 3000}, nil
 }
 
 type ReviewRequest struct {
-	Event   string `json:"event"`
-	Body    string `json:"body"`
-	HeadSHA string `json:"headSha"`
+	PullTarget
+	Event string `json:"event"`
+	Body  string `json:"body"`
 }
 
 func (s *Service) ReviewPull(ctx context.Context, dir string, number int, req ReviewRequest) error {
-	if number < 1 || !fullSHA.MatchString(req.HeadSHA) {
-		return fmt.Errorf("a request and reviewed head SHA are required")
-	}
 	switch req.Event {
 	case "COMMENT", "APPROVE", "REQUEST_CHANGES":
 	default:
@@ -141,21 +127,14 @@ func (s *Service) ReviewPull(ctx context.Context, dir string, number int, req Re
 	if len(req.Body) > 60000 || (req.Event != "APPROVE" && strings.TrimSpace(req.Body) == "") {
 		return fmt.Errorf("a comment of at most 60,000 bytes is required")
 	}
-	p, err := s.ViewPull(ctx, dir, number)
+	repo, p, err := s.reviewedPull(ctx, dir, number, req.PullTarget)
 	if err != nil {
 		return err
 	}
-	if p.HeadSHA != req.HeadSHA {
-		return fmt.Errorf("the pull request changed; reload and review the new commits")
-	}
-	if p.State != "open" {
+	if p.State != "open" || p.Merged {
 		return fmt.Errorf("the pull request is no longer open")
 	}
-	host, endpoint, err := s.repoAPI(ctx, dir)
-	if err != nil {
-		return err
-	}
-	return s.apiJSON(ctx, dir, host, fmt.Sprintf("%s/pulls/%d/reviews", endpoint, number), map[string]string{"commit_id": req.HeadSHA, "event": req.Event, "body": req.Body}, nil)
+	return s.apiJSON(ctx, dir, repo.host, fmt.Sprintf("%s/pulls/%d/reviews", repo.endpoint, number), map[string]string{"commit_id": req.HeadSHA, "event": req.Event, "body": req.Body}, nil)
 }
 
 type ConversationEntry struct {
@@ -174,11 +153,11 @@ type Conversation struct {
 	HasMore bool                `json:"hasMore"`
 }
 
-func (s *Service) Conversation(ctx context.Context, dir string, number, page int) (*Conversation, error) {
+func (s *Service) Conversation(ctx context.Context, dir string, number, page int, repository string) (*Conversation, error) {
 	if number < 1 || page < 1 || page > 10000 {
 		return nil, fmt.Errorf("invalid request or conversation page")
 	}
-	host, endpoint, err := s.repoAPI(ctx, dir)
+	repo, err := s.checkoutRepository(ctx, dir, repository)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +183,7 @@ func (s *Service) Conversation(ctx context.Context, dir string, number, page int
 			Path      string `json:"path"`
 			Line      int    `json:"line"`
 		}
-		if err := s.apiJSON(ctx, dir, host, endpoint+"/"+part+"?per_page=100&page="+strconv.Itoa(page), nil, &rows); err != nil {
+		if err := s.apiJSON(ctx, dir, repo.host, repo.endpoint+"/"+part+"?per_page=100&page="+strconv.Itoa(page), nil, &rows); err != nil {
 			return nil, err
 		}
 		result.HasMore = result.HasMore || len(rows) == 100

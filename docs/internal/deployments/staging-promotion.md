@@ -267,8 +267,27 @@ Redeploy, restart, stop, start, rollback and promotion stay available; staging s
 The project's pages read one environment at a time: `ProjectProvider` keeps the choice for the tab
 (`deploy.<id>.environment`, with `?env=staging|production` taking precedence on each navigation), reads `GET /deploy/{id}/environments`,
 and asks the summary, runs, operations and the environment-scoped reads for staging's id while staging is
-chosen. Settings drafts are keyed per environment (`useDraftScope`). The switch replaces an
-explicit environment in the current address so reload keeps the selection. The header draws
+chosen. Entering staging, even through a query change on an open page, waits for a new environment
+list and a matching staging summary before showing commands. A failed lookup offers a retry. If
+staging is absent on entry, Back or a later poll, the page offers **Check again** and, when
+available, **Open production**. The switch replaces an explicit
+environment in the current address so reload keeps the selection.
+A summary for a different project or environment withdraws staging’s commands even after a
+matching response. The rollback dialog reads
+operations for the retained run's own environment only after its summary matches.
+It describes the current release's public domains. A summary endpoint can describe
+pending configuration, so the dialog requires release evidence, matching release IDs
+and an available list of served routes. Until then it says **Domains not confirmed**.
+The retained release restores its own settings.
+
+Settings drafts and their related state, including in-memory domain passwords, are keyed by both
+kind and environment id (`useDraftScope`). A new staging environment starts with its own settings
+even if the removed one had the same hostname and revision. For maintenance and error pages,
+`ProjectProvider` holds drafts in memory by the full response path, including the environment ID.
+Switching with the arrow keys keeps each draft through the next environment's loading screen.
+Pending dashboard updates defer a full reload on links within this project while it still has
+a hosted response draft (`page-cost.spec.ts`).
+The header draws
 `EnvironmentSwitch` (Production | Staging) once staging exists, and on staging a Promote button beside
 the command. The verbs (`project-verbs.tsx`) add **Add staging environment…** to production's Project
 group, **Promote to production…** to staging's, **Remove staging…** to staging's danger group, and in a
@@ -278,6 +297,8 @@ production. `AddStagingDialog` lists what crosses before anything is written and
 left behind; `PromoteDialog` leads with the whole image id, the staging release and what it replaces,
 production's configuration difference, and notices for release tasks (saying they are rehearsed first
 when production's terms are on), pending changes and runs ahead.
+**Continue** fixes the selected staging release for review, including when it was selected
+by default. A newer staging release cannot replace it while the preview is loading.
 Release rows show a `From staging #N` tag; the run header shows "from staging release #N · image …";
 the live release line says "promoted". A staging release promoted from a preview shows
 `Promoted from PR #N (sha)` in its row (the title names the approver), "promoted from PR #N (sha)" in
@@ -290,7 +311,9 @@ staging and the preview is open, isolated, approved and serving a live release (
 reads the preview's confirmation: the image the preview built, PR #N · preview release #M with its
 commit, who approved it, a fork's warning, "The release runs with staging's plan and variables as they
 are saved now, not the preview's", staging's configuration difference ("only in staging" / "only in
-preview") and staging's release-task notice, and posts `{source: "preview", preview: N}`. A preview
+preview") and staging's release-task notice. It posts `{source: "preview", preview: N, releaseId}`
+with the release shown in the confirmation. If the preview has moved on, the server refuses that
+release and the operator can reopen the confirmation to review the new image. A preview
 whose image went on shows a `Promoted to staging` tag on its row (a "Promoting to staging" status
 while that run is in flight; `previewPromotionStatus`). Settings → General has a **Promotion** section on production
 (any source kind) for promotion-only; Settings → Danger zone on staging holds Remove staging; Automation

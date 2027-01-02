@@ -121,13 +121,18 @@ func routesServing(names []string, sites []VHost) []string {
 // release copies kept for the certificate's names go with it unless a release
 // names them, since a rollback activates with its copy.
 func (s *Service) DeleteCaddyCertificate(ctx context.Context, path string, released []string) (CaddyCertificateDelete, error) {
+	return s.DeleteReviewedCaddyCertificate(ctx, path, released, nil)
+}
+
+// DeleteReviewedCaddyCertificate also pins the leaf from the inventory.
+func (s *Service) DeleteReviewedCaddyCertificate(ctx context.Context, path string, released []string, review *CertificateReview) (CaddyCertificateDelete, error) {
 	out := CaddyCertificateDelete{Path: path, Copies: []string{}, KeptCopies: []string{}}
 	dir, err := caddyCertificateDir(path)
 	if err != nil {
 		return out, err
 	}
 	out.Name = filepath.Base(dir)
-	names, err := s.removeCaddyCertificate(ctx, path, dir)
+	names, err := s.removeCaddyCertificate(ctx, path, dir, review)
 	if err != nil {
 		return out, err
 	}
@@ -145,7 +150,7 @@ func (s *Service) DeleteCaddyCertificate(ctx context.Context, path string, relea
 // removeCaddyCertificate checks and removes under the lock an activation
 // writes its route under, so a route cannot claim the name between the two.
 // It answers with the names the certificate covered.
-func (s *Service) removeCaddyCertificate(ctx context.Context, path, dir string) ([]string, error) {
+func (s *Service) removeCaddyCertificate(ctx context.Context, path, dir string, review *CertificateReview) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	edge, err := s.dockerCaddy(ctx)
@@ -170,6 +175,9 @@ func (s *Service) removeCaddyCertificate(ctx context.Context, path, dir string) 
 	}
 	if routes := routesServing(names, sites); len(routes) > 0 {
 		return nil, &CaddyCertificateInUseError{Name: held[at].Name, Routes: routes}
+	}
+	if err := review.check(held[at]); err != nil {
+		return nil, err
 	}
 	// dir is <root>/<issuer>/<name> with every part checked, and the script
 	// is fixed: nothing from the request is read as shell.

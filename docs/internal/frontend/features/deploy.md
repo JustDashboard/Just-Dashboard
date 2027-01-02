@@ -19,6 +19,15 @@ The Settings shortcut carries its query to General, including a linked `?env=sta
 An explicit environment follows the address even when Back or a link changes only the
 query. The environment switch updates an existing `env` parameter in place, keeping
 other filters and the fragment. A plain project link keeps the tab's last choice.
+If staging is selected but missing from the environment list, the page withdraws the
+project commands and offers **Check again** or **Open production**.
+If a poll returns another project or environment, the page withdraws staging commands
+and offers **Try again**, even after an earlier success. Rollback shows only the current
+release's confirmed public routes. The project pages share their operations read, and a
+retained run asks on opening the dialog, once the summary identifies its environment.
+Changing the live release invalidates the previous answer. A pending, failed, incomplete
+or mismatched reading leaves **Domains not confirmed**. Only an explicit empty list for
+that live release confirms that it has no public domains.
 Below 16rem, project cards make space for the failure rate and the run stage on separate
 lines while keeping the cards the same height. In the narrow **In progress** list the
 timer sits at the end of the stage line, leaving Cancel beside the project. Below 16rem
@@ -63,6 +72,12 @@ which separates fixes, warnings, the release plan and passed checks. *Review war
 first outstanding acknowledgement. After commit the flow shows the saved project and a route to
 its history if starting the first release fails (`new-project.tsx`, `new-project/configure.tsx`).
 
+**Project reads.** The project layout, run page, release comparison and request records ask for
+`log=false` on `GET /deploy/{id}`, keeping the chosen environment where applicable. The archive and
+the project pickers in Boards and Assistant settings ask for the same on `GET /deploy/`. The run
+page reads the transcript separately. The [project API](../../deployments/implementation.md)
+still returns the last run's log by default.
+
 **Release comparisons.** A release's menu on Deployments or on a run opens
 `/deploy/[id]/deployments/compare?environment=<id>&from=<id>&to=<id>`. Both releases are fixed
 when the link is made. The page reads the named environment independently of the project's
@@ -104,11 +119,26 @@ space as the project card, including when a phone is rotated (`deploy-touch.spec
 Overview and Deployments use the same project card. Its [press and live edge](../components/card-row.md#fleet-cards)
 are shared with Databases. Project actions, traffic and build progress stay in `deploy/fleet-card.tsx`.
 
+`ProjectProvider` waits for a fresh environment list and matching detail when entering staging.
+In promotion, **Continue** keeps the release the user saw even when another becomes available.
+An unavailable or removed staging environment offers a retry or an explicit choice of production.
+The environment id scopes settings drafts and domain passwords, including when a staging
+environment is removed and recreated within the same tab (`deploy-staging.spec.ts`).
+After a dashboard update, project links defer a full reload while a hosted maintenance
+or error page draft remains in the project (`page-cost.spec.ts`).
+
+The watch and canary panels disable decisions while showing a remembered reading or after a failed
+read. An open confirmation follows the current releases and requires a new acknowledgement if they
+change. On every decision `release-decision.ts` rereads the window, checks the run and both releases,
+then sends its id in `X-JD-Expected-Window-Id` so a replacement cannot receive the decision
+(`deploy-rollback-watch.spec.ts`, `deploy-canary.spec.ts`).
+
 Projects, in-progress runs and native state filters; project Overview, Assistant ([the deployment
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for
 production or — through the header's environment switch — staging, with Add staging, Promote,
 promotion-only and, on a pull request's row of the Overview, Promote to staging for its preview's
-image ([staging and promotion](../../deployments/staging-promotion.md)). Operations show observed
+image ([staging and promotion](../../deployments/staging-promotion.md)). Promotion names the release
+shown in the confirmation, so a newer preview needs its own review. Operations show observed
 runtime, domains, storage, backups and dependencies. Deploy/version/retry queue work directly;
 source detection and actual execution preflight/readiness checks remain. New-project planning, Git
 automation, credentials, shared variables and notifications retain their controls. Automatic
@@ -219,6 +249,16 @@ list stays visible beside the field's validation message. The stage of each buil
 variable, the severity threshold for scanning and the database policy for previews
 also use scrollable `Segments`.
 
+The plan checks its revision. Migration rehearsal, image scanning, rollback terms and each
+preview database policy are saved separately and replace the whole policy without a revision.
+Their forms wait for their own reads. Immediately before each replacement, `settings/fresh-policy.ts`
+asks the server again and compares the terms with the draft's saved values, including the exact
+seconds behind a rounded time field. A changed policy, a missing link, a failed read or a newer
+answer that overtakes the check leaves the edit for review and refreshes the form. The rollback
+form also refuses incomplete terms. A completed check compares only the policy, ignoring live
+watch and scan results. The GET and PUT are separate requests, so this check cannot detect a
+change made between them (`deploy-settings-saves.spec.ts`).
+
 Build settings offer Railpack beside the recipes, a Dockerfile and a static site, with its one-line
 description, its provider (Railpack's detection unless one is chosen) and its configuration file,
 and the run page reads a Railpack prepare step as what Railpack decided — the release, the provider,
@@ -328,10 +368,12 @@ Version deployment, promotion and rollback reviews name the project and target e
 A promotion's review opens on the move, the release that goes live over the one it replaces,
 before the image's id and what differs in the configuration (`promote-dialog.tsx`).
 The in-place restore dialog names the database and recovery point before opening Backups for
-the final confirmation. Domain page editors keep unsaved edits separately by response path
-while the editor remains mounted for the same project and environment. *Reset draft* asks
-before restoring the saved content for that response. The page saves the response choice and
-bypass settings together.
+the final confirmation. `ProjectProvider` keeps hosted response drafts in memory for the life
+of the project layout. Each path includes the project, environment ID and response name.
+Arrow keys still switch environments immediately. When Domains remounts, opening a response
+reads the saved page again and restores only that path's draft. *Reset draft* asks before
+restoring its saved content. The page saves the response choice and bypass settings together.
+`deploy-staging.spec.ts` checks keyboard switching and independent drafts for the same status code.
 
 The project identity line and Settings → General show read-only production Git monitoring status,
 including repository access failures. Branch deployments are automatic after the first deployment;
@@ -408,10 +450,11 @@ notification attempts use the local day. A scheduled run stays with its firing i
 time zone. Traffic alert editors show the threshold and number of enabled recipients beside Save.
 
 Deployments → Shared variables (`/deploy/variables`, `shared-variables-page.tsx`) and Settings →
-Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page shows the count
-and the action to add a variable beside **Shared variables**, with *Server* in the facts. It counts
-variables with readers still running an earlier value (*4 variables · 2 not live yet*, `sharedCount`
-in `shared-variables-reading.ts`). At every width, *Read by N* or *Not read* opens the reference
+Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page shows
+*Server* and the variable count under **Shared variables**. For a nonempty list, `sharedState`
+in `shared-variables-reading.ts` shows how many variables have readers running an earlier value
+(*2 not live yet*). Otherwise it says *All live* if any variable has readers or *Not read yet*
+if none do. At every width, *Read by N* or *Not read* opens the reference
 (`${{server.NAME}}` or `${{project.NAME}}`), type, last change and readers by project and environment.
 Each project links to its Variables page. *Not live yet* marks a pending change on the row and
 identifies the readers still using the earlier value.
@@ -451,8 +494,10 @@ The reference name remains visible and the row opens Edit. Preview sheets keep r
 In Settings → Databases, each card groups the names that reach the database into one link back to
 Variables. Multiple names and keys up to 128 characters wrap below the address when needed.
 The stacked card keeps the link's 44px touch target clear of *Test connection*, including after
-scrolling at 320px.
-Checked by `deploy-shared-variables.spec.ts`, `deploy-settings-a.spec.ts`, `deploy-touch.spec.ts` and
+scrolling at 320px. The backup and volume selectors show the configured job ID and volume name
+while their lists load. The job card replaces the ID once the job is known.
+Checked by `deploy-shared-variables.spec.ts`, `deploy-settings-a.spec.ts`,
+`deploy-settings-b.spec.ts`, `deploy-touch.spec.ts` and
 `phone-overlays.spec.ts`.
 
 The Automatic deployment section on General carries the GitHub commit-status switch.
@@ -547,4 +592,6 @@ stands, why a project cannot have one at all, what each service of a Compose sta
 how a Compose preview's services stand, and how a preview's database branches read, where their data
 came from and what a preview of a fork gets — is decided in `lib/pull-requests.ts` so the Git page's
 card, the project Overview and the fleet card cannot disagree, and the verbs a deploy project offers a pull request are declared once in
-`deploy/pull-request-verbs.tsx`.
+`deploy/pull-request-verbs.tsx`. **Merge** uses the repository URL, base branch and full commit of
+the selected request. A changed target in the listing or a `pull_request_changed` refusal disables
+the open confirmation. After a refusal the Overview refreshes its list for the next review.

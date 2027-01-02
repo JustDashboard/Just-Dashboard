@@ -87,6 +87,15 @@ function ConnectionEditor({
     setDraft((current) => ({ ...current, engine, username: "", password: "", token: "" }))
     setErrors({})
   }
+  const { dismiss, dialog, releaseNavigation } = useDraftClose({
+    name: draft.name.trim() || "this DNS connection",
+    dirty: (Object.keys(initial) as (keyof typeof initial)[]).some(
+      (key) => initial[key] !== draft[key],
+    ),
+    close: onCancel,
+    busy,
+    guardNavigation: true,
+  })
   const submit = async () => {
     if (!admin || inFlight.current) return
     if (connection && generation > connection.generation) {
@@ -120,6 +129,8 @@ function ConnectionEditor({
         )
       if (!mounted.current) return
       setDraft((current) => ({ ...current, password: "", token: "", ca: "" }))
+      // The connection is saved. Its own handoff should only ask about edits underneath.
+      releaseNavigation()
       onConnected(view)
     } catch (err) {
       if (!mounted.current) return
@@ -133,14 +144,6 @@ function ConnectionEditor({
       if (mounted.current) setBusy(false)
     }
   }
-  const { dismiss, dialog } = useDraftClose({
-    name: draft.name.trim() || "this DNS connection",
-    dirty: (Object.keys(initial) as (keyof typeof initial)[]).some(
-      (key) => initial[key] !== draft[key],
-    ),
-    close: onCancel,
-    busy,
-  })
   const blocked = !admin || busy
   const invalid = Object.entries(errors).filter(([, message]) => message)
   const control = (

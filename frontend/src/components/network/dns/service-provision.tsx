@@ -56,6 +56,7 @@ export function DNSServiceProvisionForm({
       cpus !== "0.5",
     ),
     busy,
+    guardNavigation: true,
     close: onCancel,
   })
   const managementValue = Number(managementPort)

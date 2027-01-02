@@ -61,7 +61,7 @@ const projects = [7, 8, 9].map((id) => ({ id, name: `project-${id}`, status: "re
 async function mockSettings(page: Page, settings: object = configured) {
   await mockHost(page)
   await page.route("**/api/v1/assistant", (route) => json(route, settings))
-  await page.route("**/api/v1/deploy/", (route) => json(route, projects))
+  await page.route("**/api/v1/deploy/?log=false", (route) => json(route, projects))
 }
 
 const sections = (page: Page) => page.locator("[data-slot=setting]")

@@ -8,6 +8,7 @@ import {
   json,
   mockProject,
   now,
+  pasteResponsePage,
   project,
   run,
   saveBar,
@@ -15,6 +16,7 @@ import {
   steps,
 } from "./deploy-fixture"
 import { stillFrame } from "./risen"
+import { changeRead } from "./instant-fixture"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 
@@ -660,11 +662,10 @@ test.describe("Maintenance and error pages", () => {
     const lines = editor.locator(".monaco-editor .view-lines")
     await expect(lines).toContainText("Shipped", { timeout: 20_000 })
     await lines.click()
-    await page.keyboard.press("ControlOrMeta+a")
-    await page.keyboard.insertText("<h1>Gateway-draft</h1>")
+    await pasteResponsePage(page, "<h1>Gateway-draft</h1>")
     await expect(editor.getByTitle("Preview of 502 Bad gateway")).toHaveAttribute(
       "srcdoc",
-      /Gateway-draft/,
+      "<h1>Gateway-draft</h1>",
     )
     await editor.getByRole("button", { name: "Cancel" }).click()
     await pages.getByRole("button", { name: "Edit Maintenance page" }).click()
@@ -1158,6 +1159,33 @@ test.describe("Databases & backups", () => {
     await expect(evidence.getByTitle(detail, { exact: true })).toHaveText(detail)
   })
 
+  test("saved backup and volume choices stay visible while the lists load", async ({ page }) => {
+    await mockProject(page, { showcase: true })
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await page.route(
+      ({ pathname }) => ["/api/v1/backups/", "/api/v1/docker/volumes/"].includes(pathname),
+      async (route) => {
+        await held
+        await route.fallback()
+      },
+    )
+    await page.goto("/deploy/7/settings/databases")
+    const job = page.getByRole("combobox", { name: "Backup job", exact: true })
+    const volume = page.getByRole("combobox", { name: "Volume", exact: true })
+    try {
+      await expect(job).toBeDisabled()
+      await expect(job).toHaveText("Job #4")
+      await expect(volume).toBeDisabled()
+      await expect(volume).toHaveText("api-data")
+    } finally {
+      release()
+    }
+    await expect(page.getByRole("link", { name: "Open the backup job api-nightly" })).toBeVisible()
+    await expect(volume).toBeEnabled()
+    await expect(volume).toHaveText("api-data")
+  })
+
   test("a volume dependency can be added and saved", async ({ page }) => {
     await mockProject(page)
     await page.route("**/api/v1/docker/volumes/", (route) =>
@@ -1412,6 +1440,31 @@ test.describe("Databases & backups evidence", () => {
       mode: "masked",
       maskedColumns: ["users.email", "users.phone"],
     })
+  })
+
+  test("a preview database edit cannot silently replace a new masking policy", async ({ page }) => {
+    await mockLinkedDatabase(page)
+    await page.route("**/api/v1/backups/", (route) => json(route, []))
+    const sent: unknown[] = []
+    await page.route("**/api/v1/deploy/7/environments/12/database-links/9/previews", (route) => {
+      sent.push(route.request().postDataJSON())
+      return json(route, sent.at(-1))
+    })
+    await page.goto("/deploy/7/settings/databases")
+    const form = page.getByRole("form", { name: "Database branches for previews" })
+    await form.getByRole("radio", { name: "A branch", exact: true }).click()
+    const answer = await changeRead(page, "/deploy/7/environments/12/database-links", (links) => {
+      links[0].previews = { connectionId: 9, mode: "masked", maskedColumns: ["users.email"] }
+    })
+    answer()
+    await saveSettings(page)
+    await expect(form.getByRole("alert")).toContainText("Somebody changed it")
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+    expect(sent).toEqual([])
+    await saveBar(page).getByRole("button", { name: "Discard" }).click()
+    await expect(form.getByRole("textbox", { name: "Columns of orders-db to mask" })).toHaveValue(
+      "users.email",
+    )
   })
 
   test("the variable that carries a database is named, and removal takes it with the link", async ({
@@ -2398,7 +2451,7 @@ test.describe("Danger zone", () => {
 
   test("start replaces stop once the live release is stopped", async ({ page }) => {
     const dashboard = await mockProject(page)
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() !== "GET") return route.fallback()
       await json(route, {
         project,
@@ -2452,7 +2505,7 @@ test.describe("Danger zone", () => {
 
   test("an archived project can remove a volume, then be deleted permanently", async ({ page }) => {
     await mockProject(page)
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() !== "GET") return route.fallback()
       await json(route, {
         project: { ...project, archivedAt: now },

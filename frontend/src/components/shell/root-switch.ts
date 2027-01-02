@@ -33,7 +33,10 @@ export function rootSwitch({
       for (const listener of listeners) listener()
     }).observe(document.documentElement, { attributes: true, attributeFilter: [attribute] })
     window.addEventListener("storage", (event) => {
-      if (event.key === storageKey) apply(event.newValue === value)
+      if (event.storageArea && event.storageArea !== localStorage) return
+      // Another tab's clear() sends one event for the whole store.
+      if (event.key === null) apply(false)
+      else if (event.key === storageKey) apply(event.newValue === value)
     })
   }
 

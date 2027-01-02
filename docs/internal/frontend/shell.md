@@ -98,7 +98,9 @@ so they stay connected across pages (the session page only names which one is sh
 redirect to `/login` is convenience, not a control; every API call behind it is authenticated server-side.
 The authenticated workspace is keyed by account ID. Session recovery for a different account remounts
 its providers and pages after account working-state cleanup, removing mounted editor buffers and held
-sessions. Recovery for the same account keeps those mounts and their drafts.
+sessions. Recovery for the same account with unchanged permissions keeps those mounts and their drafts.
+A change in role or capabilities remounts the workspace too. A session change announced by another
+tab hides the workspace until the new session is known and remounts it even for the same account.
 
 **The pane inside `SidebarInset` owns the scroll.** A page can ask for the remaining height
 (`<Page fill>`). Keep `data-workspace-shell-scroll` positioned. It contains absolutely positioned
@@ -158,7 +160,11 @@ and *More*, with a round *Search* button beside it. The rules of how it looks an
   The save bar, a dock and a toast stand above it, and the last row of a page scrolls clear of it.
 - **A page that takes the whole screen has a head in its place.** The terminal and the assistant have no
   head of their own, so the shell draws one with the way back and the page's name. An editor, a drawing, a
-  remote screen and a flow already have a way back.
+  remote screen and a flow already have a way back. A drawing or remote session takes the screen
+  only while it shows its own header. Opening the address alone leaves the tabs available.
+- **The keyboard gives the bar its space back on dismissal.** `useSoftKeyboard` compares the visible
+  height to the resting screen. After a turn the old width supplies that height, even while the
+  field keeps focus.
 - **Running sessions fold into a small glass capsule** above it.
 
 *More* opens the navigation as a full screen. It starts with its own name in the page's title size, and
@@ -223,7 +229,8 @@ own layout, or the login and welcome pages, takes the window (`app/error.tsx`); 
 replaces it (`app/global-error.tsx`), which brings its own document, stylesheet and font and has no inline
 script, because a client component cannot read the CSP nonce. `RenderDiagnostic` shows the message
 and optional digest in both. **Try again** resets the affected segment. Within the shell the rail stays
-available. The standalone version also offers a full load of the Overview.
+available. If a full-screen page took its own back button with it, the error page gives a phone a
+link to the Overview. The standalone version also offers a full load of the Overview.
 
 ### The document proxy and the build configuration
 
@@ -430,6 +437,11 @@ so a recheck waits for its own response even when the rail has a recent reading.
 The choice changes no packages or permissions. Dashboard settings → Features keeps the personal
 workspace and the server defaults in separate drafts. A local administrator session alone can
 save server defaults and the file indexing choice with `PUT /dashboard/features`.
+The editor waits for a current reading, then checks the defaults again at Save. A changed
+profile or indexing choice is shown with the pending edits for another review. A personal
+workspace save rereads the account's sections and checks the account and session before
+reapplying its edits. A newer session reading can supersede this input without retaining
+the account response in the page cache.
 [Runtime boundaries](../architecture/runtime-boundaries.md) describes how that setting is read.
 
 Account → Workspace keeps the detailed editor. Six purpose shortcuts toggle groups of sections
@@ -652,7 +664,9 @@ a lighter fill and a blue glyph. The row is named by the words it shows and then
 "Operator, admin, account menu" (WCAG 2.5.3). Between the pages and Sign out are **Pause
 animations** and **Reduce transparency**, two checked menu rows that keep the menu open when pressed. Both
 are this browser's and not the account's, and both stand with **Floating sidebar** under Appearance on
-Account, Workspace too (`components/account/appearance.tsx`). The first is in `components/shell/motion-pause.ts` and
+Account, Workspace too (`components/account/appearance.tsx`). All three follow changes from other
+tabs through `components/shell/root-switch.ts`. Clearing local storage in another tab restores the
+three defaults together. The first is in `components/shell/motion-pause.ts` and
 [`foundations/motion.md`](foundations/motion.md). The second turns every glass surface into a solid one,
 for a reader who asks for it in a browser that does not pass on the system's own setting
 ([`foundations/surfaces.md`](foundations/surfaces.md)). The picture is `components/user-avatar.tsx`: the stored image when
@@ -679,6 +693,8 @@ A second Back closes the current navigation level. Picking a result closes both 
 when only the query changes. Before opening a result or starting a chat about the
 current page, search consults the same leave guards as regular links (`lib/link-guard.ts`).
 If the reader stays with a draft, the destination never enters recent history.
+While a dialog awaits or shows a [one-time result](components/overlays-confirm.md#protecting-one-time-results),
+choosing a destination or command in Search returns to the dialog without running the action.
 On touch, scopes, results, Search all and Retry have 44px targets. Navigation keeps the
 shortcut available to assistive technology and hides its keycaps. Scope counts replace
 repeated group totals. The result count is still announced. Progress, incomplete results,

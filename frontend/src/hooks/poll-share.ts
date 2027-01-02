@@ -1,6 +1,12 @@
 import { pollLoop, type PollFailure, type PollHandle, type PollPage } from "@/hooks/poll-loop"
-import { afterFailure, leavesOpen, noteMark, type Reading } from "@/hooks/poll-reading"
-import { answers } from "@/lib/answers"
+import {
+  afterFailure,
+  leavesOpen,
+  noteMark,
+  stillCurrent,
+  type Reading,
+} from "@/hooks/poll-reading"
+import { answers, type Receipt } from "@/lib/answers"
 import { newRound, nextStep, readerSignal, type Reader } from "@/lib/shared-reads"
 
 /**
@@ -26,12 +32,9 @@ import { newRound, nextStep, readerSignal, type Reader } from "@/lib/shared-read
  *  - `refresh` aborts what is in flight and asks again, as it does for a poll
  *    of one, because the caller has usually just changed what the answer is.
  *
- * An answer belongs to the account that was given it. Another account signing
- * in forgets everything at once, and whatever is still on screen is read for
- * again (`forgetSharedPolls`). Signing out asks nothing more of a server the
- * session is about to leave: what nobody is reading is dropped there and then,
- * and the rest when the page reading it goes, with nothing kept
- * (`releaseSharedPolls`).
+ * A reader and its answer belong to the session that asked. A change of session retires both
+ * immediately, even for a key that never stops being read. The new session joins in its own
+ * time, so nothing is asked by the old reader during sign-out or a recheck.
  */
 
 /** An answer this young is not asked for again by a reader that has just arrived. */
@@ -52,6 +55,9 @@ export type SharedReader = {
   fetch: (signal: AbortSignal) => Promise<unknown>
   steady?: () => boolean
   remembers?: () => boolean
+  retainOnChange?: boolean
+  /** What this reader draws from the address cache before the shared request lands. */
+  drawing?: (answer: SharedSnapshot) => SharedSnapshot
 }
 
 const EMPTY: SharedSnapshot = { answered: false }
@@ -61,13 +67,13 @@ type Clock = { now: () => number; random: () => number }
 class SharedPoll {
   private snapshot: SharedSnapshot = EMPTY
   private readers = new Set<SharedReader>()
+  private forms = new Map<SharedReader, SharedSnapshot>()
   private listeners = new Set<() => void>()
   private loop: PollHandle | undefined
   private controller: AbortController | undefined
   /** Set while an answer from before it would not do: what asked again (`Reader.since`). */
   private since: number | undefined
   private refreshing = false
-  private released = false
   private rest: ReturnType<typeof setTimeout> | undefined
   private drop: ReturnType<typeof setTimeout> | undefined
 
@@ -77,7 +83,12 @@ class SharedPoll {
   ) {}
 
   /** For `useSyncExternalStore`: the same object until something changes. */
-  read = (): SharedSnapshot => this.snapshot
+  read = (reader?: SharedReader): SharedSnapshot => {
+    const form = reader && this.forms.get(reader)
+    // One that expired must not hide what the key has to say since, such as an outage.
+    if (form && stillCurrent(form)) return form
+    return stillCurrent(this.snapshot) ? this.snapshot : EMPTY
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -88,7 +99,14 @@ class SharedPoll {
   join(reader: SharedReader): () => void {
     clearTimeout(this.rest)
     clearTimeout(this.drop)
+    if (!stillCurrent(this.snapshot)) this.set(EMPTY)
     this.readers.add(reader)
+    // The address cache outlives an idle poll. Remember what this reader
+    // already sees before a write retires its receipts and notifies us.
+    if (reader.retainOnChange && this.snapshot.lastSuccess === undefined) {
+      const drawing = reader.drawing?.(this.snapshot)
+      if (drawing?.lastSuccess !== undefined) this.forms.set(reader, drawing)
+    }
     if (!this.loop) {
       this.start()
     } else {
@@ -111,50 +129,59 @@ class SharedPoll {
   refresh = () => {
     if (this.refreshing || this.readers.size === 0) return
     // Nine readers hearing one "settings saved" event are one request.
+    const current = this.controller
     this.refreshing = true
     queueMicrotask(() => {
       this.refreshing = false
-      if (this.readers.size === 0) return
+      // An invalidation can stop the old loop during this turn. Only a
+      // replacement already running can take over the queued refresh.
+      if (this.readers.size === 0 || (this.controller && current !== this.controller)) return
       this.halt()
       this.since = nextStep()
       this.start()
     })
   }
 
-  /** Forget the answer. Readers still here are read for again from nothing. */
+  /** Nobody in the next session may be served by a reader or an answer from this one. */
   clear() {
     clearTimeout(this.rest)
     clearTimeout(this.drop)
-    this.released = false
+    this.readers.clear()
     this.halt()
-    this.set(EMPTY)
-    this.since = nextStep()
-    if (this.readers.size > 0) this.start()
+    // The address cache already discarded older reads. A later link may have asked afresh.
+    this.since = undefined
+    if (this.snapshot !== EMPTY || this.forms.size) this.set(EMPTY)
   }
 
-  /**
-   * The account is signing out: its answer is not kept for whoever comes
-   * next. Readers still here go on as they were until their page is gone,
-   * because asking again now would be a request raced against the sign-out.
-   */
-  release() {
-    if (this.readers.size > 0) {
-      this.released = true
-      return
+  /** A change reaches even keys that never go idle, such as the shell's folder colours. */
+  invalidate(reason: "change" | "refusal", retired?: ReadonlySet<Receipt>) {
+    if (this.readers.size === 0) return this.clear()
+    // Let a refused request deliver its error and observe its normal wait. A
+    // refresh here would make each 401 or 404 start another request.
+    if (reason === "change") {
+      // Withdrawing the shared answer must not unmount a form that is saving.
+      // Only its current readers may keep drawing it. With no mark or receipts
+      // and answered false it can never stand in for a fresh read before a write.
+      // A returning reader can already be showing a running job while the
+      // first read after an idle spell is still outstanding.
+      for (const reader of this.readers) {
+        if (!reader.retainOnChange) continue
+        const drawing = this.forms.get(reader) ?? this.snapshot
+        const { data, lastSuccess, receipts } = drawing
+        const stale = receipts?.some((input) => !input.current && !retired?.has(input))
+        if (lastSuccess === undefined || stale) this.forms.delete(reader)
+        else this.forms.set(reader, { data, lastSuccess, answered: false })
+      }
+      this.halt()
+      this.since = nextStep()
+      this.refresh()
     }
-    clearTimeout(this.rest)
-    clearTimeout(this.drop)
-    this.halt()
-    if (this.snapshot !== EMPTY) this.set(EMPTY)
-  }
-
-  /** Drops the answer if nobody is reading it. */
-  dropIdle() {
-    if (this.readers.size === 0) this.release()
+    if (this.snapshot !== EMPTY || this.forms.size) this.set(EMPTY, reason === "change")
   }
 
   private leave(reader: SharedReader) {
     if (!this.readers.delete(reader)) return
+    this.forms.delete(reader)
     if (this.readers.size > 0) {
       this.loop?.retime()
       return
@@ -168,17 +195,14 @@ class SharedPoll {
   private idle() {
     if (this.readers.size > 0) return
     this.halt()
-    if (this.released) {
-      this.released = false
-      if (this.snapshot !== EMPTY) this.set(EMPTY)
-      return
-    }
+    if (!stillCurrent(this.snapshot)) return this.set(EMPTY)
     // What is kept is the answer, not the failure: whoever comes back asks again.
     if (this.snapshot !== EMPTY)
       this.set({
         data: this.snapshot.data,
         lastSuccess: this.snapshot.lastSuccess,
         asked: this.snapshot.asked,
+        ...(this.snapshot.receipts?.length && { receipts: this.snapshot.receipts }),
         answered: false,
       })
     this.drop = setTimeout(() => this.set(EMPTY), KEEP_MS)
@@ -231,24 +255,49 @@ class SharedPoll {
     try {
       const data = await reader.fetch(controller.signal)
       if (controller.signal.aborted) return
+      // Another reader may have replaced one input while the others were outstanding.
+      // Ask again even for a key with no regular timer.
+      if (!stillCurrent(asking)) return { failed: new Error("The reading changed"), owed: true }
       // The next round is the cadence's own and is owed a new answer.
       asking.since ??= nextStep()
       noteMark(data, mark)
-      this.set({ data, lastSuccess: asking.at ?? this.clock.now(), asked, mark, answered: true })
+      this.set({
+        data,
+        lastSuccess: asking.at ?? this.clock.now(),
+        asked,
+        mark,
+        receipts: asking.receipts,
+        answered: true,
+      })
     } catch (err) {
       if (controller.signal.aborted) return
       if (err instanceof DOMException && err.name === "AbortError") return
-      const next = afterFailure(this.snapshot, err)
-      this.set(next)
+      // What is no longer fit to draw is not carried on beside the error, which it would hide.
+      for (const [reader, drawing] of this.forms)
+        if (!stillCurrent(drawing)) this.forms.delete(reader)
+      const last = stillCurrent(this.snapshot) ? this.snapshot : EMPTY
+      const next = afterFailure(last, err, asked)
+      // The refresh can fail before the server answers. The open form stays put
+      // through that wait. An actual refusal retires it like any other reading.
+      const waiting = this.forms.size > 0 && leavesOpen(err)
+      if (waiting) {
+        for (const [reader, drawing] of this.forms)
+          this.forms.set(reader, afterFailure(drawing, err, asked))
+      }
+      this.set(next, waiting)
       const remembered = () => [...this.readers].some((reader) => reader.remembers?.())
       return {
         failed: err,
-        owed: !next.answered || (next.lastSuccess === undefined && leavesOpen(err) && remembered()),
+        owed:
+          waiting ||
+          !next.answered ||
+          (next.lastSuccess === undefined && leavesOpen(err) && remembered()),
       }
     }
   }
 
-  private set(next: SharedSnapshot) {
+  private set(next: SharedSnapshot, keepForms = false) {
+    if (!keepForms) this.forms.clear()
     this.snapshot = next
     for (const listener of [...this.listeners]) listener()
   }
@@ -274,20 +323,16 @@ export function createPollShare(
       }
       return poll
     },
-    /** Forget every answer, and read again for whoever is still reading: the account changed. */
+    /** A new session joins afresh, including polls that stay mounted across a change of role. */
     forget() {
       for (const poll of polls.values()) poll.clear()
     },
-    /**
-     * The tab changed something: what nobody is reading may be the picture from before, and is
-     * not drawn again. A reader that is still here asks again by itself.
-     */
-    changed(reached: (key: string) => boolean) {
-      for (const [key, poll] of polls) if (reached(key)) poll.dropIdle()
-    },
-    /** Keep no answer past its readers: the account is signing out. */
-    release() {
-      for (const poll of polls.values()) poll.release()
+    changed(
+      reached: (key: string) => boolean,
+      reason: "change" | "refusal" = "change",
+      retired?: ReadonlySet<Receipt>,
+    ) {
+      for (const [key, poll] of polls) if (reached(key)) poll.invalidate(reason, retired)
     },
   }
 }
@@ -295,15 +340,12 @@ export function createPollShare(
 const shared = createPollShare()
 
 // The answers kept here and the ones kept by address (`lib/answers.ts`) go together.
-answers.onDropped((reached) => shared.changed(reached))
+answers.onDropped((reached, session, reason, retired) => {
+  if (session) shared.forget()
+  else shared.changed(reached, reason, retired)
+})
 
 export const sharedPoll = (key: string) => shared.of(key)
-
-/** Called where another account's sign-in forgets the last one's working state. */
-export const forgetSharedPolls = () => shared.forget()
-
-/** Called on sign-out, beside `forgetWorkingState`. */
-export const releaseSharedPolls = () => shared.release()
 
 /** The snapshot of a poll nobody has keyed, and of any poll during server rendering. */
 export const NO_SHARED_ANSWER = EMPTY

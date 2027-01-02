@@ -110,10 +110,10 @@ export const jobThatEnds =
 
 // ---- settings -------------------------------------------------------------
 
-const STORED_URL =
+export const STORED_URL =
   "postgres://app:s3cret@127.0.0.1:5432/shop_main?sslmode=verify-full&connect_timeout=5"
 
-const setting = (name: string, over: Record<string, unknown> = {}) => ({
+export const setting = (name: string, over: Record<string, unknown> = {}) => ({
   name,
   value: "1",
   editable: true,

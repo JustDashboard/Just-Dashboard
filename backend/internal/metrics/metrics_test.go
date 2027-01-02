@@ -329,6 +329,32 @@ func TestContainerHistoryIsPerContainer(t *testing.T) {
 	}
 }
 
+// Traffic windows look for newly written rows even when Docker's observation
+// predates the last poll. A correction to an existing second must show up too.
+func TestContainerCorrectionsAdvanceTheSampleRowID(t *testing.T) {
+	r := testRecorder(t, 15*time.Second, 24*time.Hour)
+	now := time.Now().Truncate(time.Second)
+	old := dockerx.ContainerStats{Name: "api", TS: now.Add(-10 * time.Minute), NetworkAvailable: true, NetRx: 100}
+	if err := r.writeContainers(t.Context(), now, []dockerx.ContainerStats{old, {Name: "db", TS: now}}); err != nil {
+		t.Fatal(err)
+	}
+	var last int64
+	if err := r.history().QueryRow(`SELECT MAX(rowid) FROM metric_container_samples`).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	old.NetRx = 300
+	if err := r.writeContainers(t.Context(), now, []dockerx.ContainerStats{old}); err != nil {
+		t.Fatal(err)
+	}
+	var row, rx int64
+	if err := r.history().QueryRow(`SELECT rowid, net_rx FROM metric_container_samples WHERE name = 'api' AND ts = ?`, old.TS.Unix()).Scan(&row, &rx); err != nil {
+		t.Fatal(err)
+	}
+	if row <= last || rx != 300 {
+		t.Fatalf("corrected sample at row %d after %d, received %d bytes", row, last, rx)
+	}
+}
+
 func TestPruneDropsExpiredContainerSamples(t *testing.T) {
 	r := testRecorder(t, 15*time.Second, time.Hour)
 	ctx := context.Background()

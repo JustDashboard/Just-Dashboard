@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useState } from "react"
 import { ApiError, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import type { EntryFlow, EntryReadiness, GatewayView } from "@/lib/types"
+import type { EntryFlow, EntryReadiness, GatewayPreview, GatewayView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Information, Warning } from "@/components/icons"
 import { Disclosure } from "@/components/form"
@@ -302,17 +302,26 @@ export function EntryEvidence({
   )
 }
 
-/** The family a `forwarding_off` refusal names, from its sentence. */
-export function forwardingFamily(err: unknown): "ipv4" | "ipv6" | undefined {
-  if (!(err instanceof ApiError) || err.code !== "forwarding_off") return undefined
-  return /IPv6/.test(err.message) ? "ipv6" : "ipv4"
+/** The family named by a preview or a save that found forwarding off. */
+export function forwardingFamily(
+  err: unknown,
+  preview?: GatewayPreview,
+): "ipv4" | "ipv6" | undefined {
+  const message =
+    err instanceof ApiError && err.code === "forwarding_off"
+      ? err.message
+      : preview?.impacts.find(
+          (impact) => impact.severity === "refused" && impact.kind === "forwarding",
+        )?.message
+  if (message?.includes("IPv6")) return "ipv6"
+  if (message?.includes("IPv4")) return "ipv4"
 }
 
 /**
  * The refusal "forwarding is off", with the one thing that fixes it. The
  * server's sentence sends the reader to the Routing page; this is that page's
- * switch, here, and the form that was refused sends itself again once it is
- * on, so the reader does not have to find where they were.
+ * switch, here. Turning it on changes the host, so check the draft again
+ * before the reader saves it.
  */
 export function ForwardingOff({
   family,
@@ -321,8 +330,7 @@ export function ForwardingOff({
   disabled,
 }: {
   family: "ipv4" | "ipv6"
-  message: string
-  /** Called once forwarding is on; the form sends itself again. */
+  message?: string
   onTurnedOn: () => void
   disabled?: boolean
 }) {
@@ -343,7 +351,7 @@ export function ForwardingOff({
   }
   return (
     <Notice tone="warning" icon={Warning} title={`${name} forwarding is off`}>
-      <p>{message}</p>
+      <p>{message ?? "Turn it on to check this translation again before saving."}</p>
       <Button
         type="button"
         size="sm"

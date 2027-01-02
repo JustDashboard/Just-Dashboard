@@ -525,7 +525,8 @@ export function NotificationsPage() {
   // Discord/Slack's stored address is shown masked on Edit until it is
   // replaced; e-mail and Telegram show their fields regardless (ALWAYS_OPEN).
   const [revealDelivery, setRevealDelivery] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState<"save" | "issue">()
+  const saving = pending !== undefined
   const [error, setError] = useState("")
   // A signed webhook's secret, shown once in the sheet that made it.
   const [issued, setIssued] = useState<{ name: string; secret: string }>()
@@ -578,6 +579,7 @@ export function NotificationsPage() {
 
   const creation = useDiscardGuard({
     oneTime: issued ? "signing secret" : undefined,
+    oneTimePending: pending === "issue",
     busy: saving,
     acknowledge: "Done",
     onClose: closeForm,
@@ -585,7 +587,7 @@ export function NotificationsPage() {
 
   const save = async () => {
     if (!draft) return
-    setSaving(true)
+    setPending(!draft.id && draft.kind === "webhook" ? "issue" : "save")
     setError("")
     const to = recipientsOf(draft.config.toText)
     const signsIn = draft.config.smtpSecurity !== "none"
@@ -634,7 +636,7 @@ export function NotificationsPage() {
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
-      setSaving(false)
+      setPending(undefined)
     }
   }
 

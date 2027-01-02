@@ -158,6 +158,21 @@ describe("VerbItems", () => {
 })
 
 describe("VerbActions", () => {
+  test("a disabled inline action keeps its name and explains why it must wait", () => {
+    const verb = {
+      key: "restart",
+      label: "Restart",
+      inline: true,
+      icon: Glyph,
+      reason: "Checking jobs",
+    }
+    const held = actions([{ ...verb, disabled: true }])
+    expect(held).toContain('aria-label="Restart"')
+    expect(held).toContain('aria-description="Checking jobs"')
+    expect(held).toContain('disabled=""')
+    expect(actions([verb])).not.toContain("Checking jobs")
+  })
+
   test("an inline danger verb is grey at rest at every width, red only when pressed for", () => {
     for (const mode of ["plain", "reveal", "dim"]) {
       const html = draw({

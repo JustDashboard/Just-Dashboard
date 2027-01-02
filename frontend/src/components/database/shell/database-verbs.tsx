@@ -40,6 +40,12 @@ function useOpenVerbs(): Verb[] {
   ]
 }
 
+type DatabaseVerbsProps = {
+  /** Commands for the active workbench view come before the database actions. */
+  page?: readonly Verb[]
+  trigger?: React.ReactNode
+}
+
 /**
  * The verbs of one database, behind one menu (§13): at the end of the header
  * on every page of it, and of the strip where a page keeps the strip.
@@ -53,14 +59,13 @@ function useOpenVerbs(): Verb[] {
  * shell has of its own: the way to the page statements are written on, and
  * asking again whether the server answers.
  */
-export function DatabaseVerbs({
-  page = [],
-  trigger,
-}: {
-  /** Commands for the active workbench view come before the database actions. */
-  page?: readonly Verb[]
-  trigger?: React.ReactNode
-}) {
+export function DatabaseVerbs(props: DatabaseVerbsProps) {
+  const { powerTarget } = useDatabase()
+  // An open question belongs to the server it named, not just the connection ID.
+  return <DatabaseActions key={powerTarget} {...props} />
+}
+
+function DatabaseActions({ page = [], trigger }: DatabaseVerbsProps) {
   const { conn, status } = useDatabase()
   const { confirm, dialog } = useConfirm()
   const tools: DatabaseVerbTools = { confirm }

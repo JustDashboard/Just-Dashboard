@@ -2135,6 +2135,7 @@ function showcaseRead(path: string, url: URL): unknown {
   if (path === "/backups/") return showcaseBackupJobs
   if (path === "/backups/4") return showcaseBackupJobs[0]
   if (/^\/backups\/\d+\/runs$/.test(path)) return { running: false, runs: showcaseBackupRuns }
+  if (/^\/backups\/runs\/\d+\/log$/.test(path)) return { log: "" }
   if (path === "/databases/") return showcaseConnections
   if (path === "/databases/provision/options") return showcaseProvisionOptions
   if (path === "/docker/containers/") return showcaseContainers
@@ -2155,6 +2156,19 @@ function showcaseRead(path: string, url: URL): unknown {
   if (anomalies) return { container: anomalies[1], window: "24h", samples: 8640, anomalies: [] }
   if (path === "/docker/volumes/") return showcaseVolumes
   return undefined
+}
+
+// Paste the whole document. Sending HTML as one synthetic typing event
+// can leave Monaco with an extra closing ">".
+export async function pasteResponsePage(page: Page, html: string) {
+  await page.keyboard.press("ControlOrMeta+a")
+  await page.locator(".monaco-editor :focus").evaluate((input, value) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData("text/plain", value)
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    )
+  }, html)
 }
 
 export async function json(route: Route, body: unknown) {

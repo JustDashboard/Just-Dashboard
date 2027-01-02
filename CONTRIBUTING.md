@@ -251,10 +251,13 @@ never into `docs/audits/`.
   Supported distributions table is the result, with the date and commit of the run it states. A full
   run takes about two hours three at a time, 10 GB of disk per machine running at once and 3 GB of
   memory per build.
-- A change to `docker-compose.yml` runs `python3 scripts/test_compose_binds.py` (`scripts/test-changed.sh`
-  picks it), which holds the stack's half of invariant 7: the backend's `JD_ADDR` pinned to loopback,
-  every published port on `127.0.0.1`, and nothing on the host's network but the backend and Caddy. A
-  new service there that needs the host's network is a decision to write into invariant 7 first.
+- A change to `docker-compose.yml` or `deploy/Caddyfile` runs `python3 scripts/test_compose_binds.py`
+  through `scripts/test-changed.sh`. It checks that the backend's `JD_ADDR` and all published ports
+  stay on loopback, only the backend and Caddy use the host network, and Caddy waits for a verified
+  client address on HTTP/3. It also checks that the proxy keeps its dashboard role and a positive
+  configuration revision. A new service that needs the host network belongs in invariant 7 first.
+  When changing `deploy/Caddyfile` or `deploy/proxy-entrypoint.sh`, bump the proxy's
+  `io.just-dashboard.proxy-config` label so Compose loads the change on upgrade.
 - **`bun run build` is the final frontend type-check gate.** `frontend/Dockerfile`
   sets `JD_IMAGE_BUILD=1`, which tells `next.config.ts` to skip the type-check pass and the
   prerender source maps. Release builds the images after Verify. A custom checkout or a failed
@@ -294,7 +297,7 @@ never into `docs/audits/`.
   half works alone. The heaviest spec is dealt first, and a slow section is spread over the jobs: of
   about a hundred tests each for a pull request, which finishes sooner, and two hundred for a merge.
   A full run is twelve jobs of about four hundred, which is twelve minutes of tests on the slowest
-  runner seen, of the twenty a job has. A change to the workflow or its scripts runs everything, as
+  runner seen, of the thirty a job has. A change to the workflow or its scripts runs everything, as
   does a manual run. A documentation-only change runs nothing past `plan`, except one to the UI docs
   (`docs/internal/frontend/`), which runs `frontend` for the unit test that holds them to the code.
   A pull request from `main` or a `patch/*` branch runs nothing either: its commit is the one that

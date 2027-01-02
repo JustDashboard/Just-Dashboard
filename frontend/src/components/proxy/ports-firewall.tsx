@@ -2,9 +2,10 @@
 
 import { FirewallCheck, Gauge, Globe, Trash, Warning } from "@/components/icons"
 import { del, get } from "@/lib/api"
-import type { FirewallStatus, ListenerFirewall, PortsFirewall } from "@/lib/types"
+import type { FirewallRule, ListenerFirewall, PortsFirewall } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { IconAction } from "@/components/icon-action"
+import { rulePath } from "@/components/network/firewall-reading"
 import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
 import { RowList } from "@/components/row-list"
 import { Status, type Verdict } from "@/components/status-dot"
@@ -209,6 +210,21 @@ export function firewallHandoffs(
   return verbs
 }
 
+// A listener or a Docker publication can appear without changing the rule.
+// Check the port again on every confirmation, including a retry after a refusal.
+export async function deleteOrphanRule(rule: FirewallRule, confirm: string) {
+  const now = await get<PortsFirewall>("/ports/firewall")
+  const same = now.orphanRules.some(
+    (r) => r.number === rule.number && r.id === rule.id && r.raw === rule.raw,
+  )
+  if (!now.available || !now.editable || !rule.id || !rule.number || !same) {
+    throw new Error(
+      `Rule ${rule.number} has changed or its port may now be in use. The rule was not deleted.`,
+    )
+  }
+  await del(rulePath(rule), { confirm })
+}
+
 /**
  * Rules with nothing behind them: an allow for a port no socket listens on
  * and Docker does not publish, left from a service that moved or was
@@ -225,9 +241,8 @@ export function OrphanRules({
 }) {
   const { confirm, dialog } = useConfirm()
   const rules = firewall?.orphanRules ?? []
-  if (rules.length === 0) return null
   const writable = admin && firewall?.editable
-  return (
+  const panel = rules.length > 0 && (
     <Panel>
       <PanelHeader
         title="Rules with nothing behind them"
@@ -268,19 +283,11 @@ export function OrphanRules({
                         confirmLabel: "Delete",
                         description: <p className="font-mono text-xs">{rule.raw}</p>,
                         action: async (c) => {
-                          // ufw deletes by number and renumbers after every
-                          // delete, so the number is checked against the rule
-                          // it names now, not the one listed a poll ago.
-                          const now = await get<FirewallStatus>("/firewall/")
-                          const same = now.rules.find((r) => r.number === rule.number)
-                          if (same?.raw !== rule.raw) {
+                          try {
+                            await deleteOrphanRule(rule, c)
+                          } finally {
                             onChange()
-                            throw new Error(
-                              `Rule ${rule.number} has changed since this list was read. The list has been refreshed.`,
-                            )
                           }
-                          await del(`/firewall/rules/${rule.number}`, { confirm: c })
-                          onChange()
                         },
                       })
                     }
@@ -297,7 +304,13 @@ export function OrphanRules({
         No socket listens on these ports and Docker publishes none of them, so each rule holds a
         port open for whatever binds it next.
       </PanelFooter>
-      {dialog}
     </Panel>
+  )
+  // Keep the dialog mounted, including its busy state, if a poll removes the last row.
+  return (
+    <>
+      {panel}
+      {dialog}
+    </>
   )
 }

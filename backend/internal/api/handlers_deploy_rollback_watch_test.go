@@ -119,7 +119,16 @@ func TestInstantRollbackRouteIsDestructiveAuditedAndRefusedWithoutAWarmRelease(t
 			t.Fatalf("instant rollback without the destructive capability = %d %s", res.Code, res.Body.String())
 		}
 	}
-	res := admin.do(http.MethodPost, base+"/rollback", "", nil)
+	stale := map[string]string{expectedWindowHeader: fmt.Sprint(state.Watch.ID + 1)}
+	for _, verb := range []string{"rollback", "keep"} {
+		if res := admin.do(http.MethodPost, base+"/"+verb, "", stale); res.Code != http.StatusConflict || keyErrorCode(res) != "rollback_watch_changed" {
+			t.Fatalf("%s for a different watch = %d %s", verb, res.Code, res.Body.String())
+		}
+	}
+	if watch, err := s.modules.deployRuns.OpenRollbackWatch(t.Context(), environmentID); err != nil || watch.ID != state.Watch.ID || watch.RollbackRunID != 0 || watch.State != deploy.RollbackWatchWatching {
+		t.Fatalf("a stale decision changed the open watch: %+v, %v", watch, err)
+	}
+	res := admin.do(http.MethodPost, base+"/rollback", "", map[string]string{expectedWindowHeader: fmt.Sprint(state.Watch.ID)})
 	if res.Code != http.StatusAccepted {
 		t.Fatalf("instant rollback = %d %s", res.Code, res.Body.String())
 	}
@@ -166,6 +175,12 @@ func TestKeepReleaseEndsTheWindowForAnOperator(t *testing.T) {
 	if res := reader.do(http.MethodPost, base+"/keep", "", nil); res.Code != http.StatusForbidden {
 		t.Fatalf("keep by a reader = %d %s", res.Code, res.Body.String())
 	}
+	for _, invalid := range []string{"", "0", "-1", "abc", "1, 2", "9223372036854775808"} {
+		if res := limited.do(http.MethodPost, base+"/keep", "", map[string]string{expectedWindowHeader: invalid}); res.Code != http.StatusBadRequest {
+			t.Fatalf("keep with invalid window %q = %d %s", invalid, res.Code, res.Body.String())
+		}
+	}
+	// Older clients decide the current window without a header.
 	res := limited.do(http.MethodPost, base+"/keep", "", nil)
 	if res.Code != http.StatusOK {
 		t.Fatalf("keep = %d %s", res.Code, res.Body.String())

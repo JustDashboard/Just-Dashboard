@@ -31,6 +31,8 @@ type CertbotCert struct {
 	CertPath string    `json:"certPath,omitempty"`
 	KeyPath  string    `json:"keyPath,omitempty"`
 	Serial   string    `json:"serial,omitempty"`
+	// Fingerprint binds a selection in Renewal to the same leaf in the inventory.
+	Fingerprint string `json:"fingerprint,omitempty"`
 	// Staging is a test certificate: renewed from a staging authority, or
 	// signed by one. Browsers refuse it however many days it has left.
 	Staging bool `json:"staging,omitempty"`
@@ -209,17 +211,37 @@ var certbotTimers = []string{
 	"snap.certbot.renew.timer", // the snap
 }
 
+// certbotTimerStates asks systemd how each of certbotTimers stands, in one
+// call: a unit it has never seen is answered for too, as not-found.
+func certbotTimerStates(ctx context.Context) []map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	out, _, _ := hostexec.Read{Name: "systemctl",
+		Args: append([]string{"show", "-p", "LoadState,ActiveState"}, certbotTimers...)}.Run(ctx)
+	states := []map[string]string{}
+	for _, block := range strings.Split(strings.TrimSpace(out), "\n\n") {
+		state := map[string]string{}
+		for _, line := range strings.Split(block, "\n") {
+			if key, value, ok := strings.Cut(line, "="); ok {
+				state[key] = strings.TrimSpace(value)
+			}
+		}
+		states = append(states, state)
+	}
+	if len(states) != len(certbotTimers) {
+		return nil
+	}
+	return states
+}
+
 // renewalCandidate finds a certbot timer that is installed but not running,
 // so the page can offer to start it rather than only report that nothing
 // will renew. systemd answers "not-found" for a unit it has never seen and
 // "loaded" for one it could start.
 func renewalCandidate(ctx context.Context) string {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	for _, unit := range certbotTimers {
-		out, err := hostexec.CommandOnHost(ctx, "systemctl", "show", "-p", "LoadState", "--value", unit).Output()
-		if err == nil && strings.TrimSpace(string(out)) == "loaded" {
-			return unit
+	for i, state := range certbotTimerStates(ctx) {
+		if state["LoadState"] == "loaded" {
+			return certbotTimers[i]
 		}
 	}
 	return ""
@@ -252,12 +274,9 @@ var systemdGuardRe = regexp.MustCompile(`(?m)^[^#\n]*\\?!\s*-d\s+/run/systemd/sy
 // that runs systemd. With the timer stopped there, nothing renews, and the
 // cron file is not a schedule.
 func renewalScheduled(ctx context.Context) (bool, string) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	for _, unit := range certbotTimers {
-		out, err := hostexec.CommandOnHost(ctx, "systemctl", "is-active", unit).Output()
-		if err == nil && strings.TrimSpace(string(out)) == "active" {
-			return true, unit
+	for i, state := range certbotTimerStates(ctx) {
+		if state["ActiveState"] == "active" {
+			return true, certbotTimers[i]
 		}
 	}
 	_, err := os.Stat(systemdRunDir)

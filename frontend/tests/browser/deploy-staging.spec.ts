@@ -1,13 +1,17 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { holdRead, INTERNAL, leave, nextRound, open, slowly } from "./instant-fixture"
 import { expectPhoneBack } from "./phone-screen"
 import {
   deployment,
+  healthyOperations,
   mockProject,
   now,
+  pasteResponsePage,
   previewEnvironment,
   project,
   projectPullRequests,
   pullRequest,
+  saveBar,
 } from "./deploy-fixture"
 
 /**
@@ -182,6 +186,7 @@ async function mockStaging(
       )
     }
     if (path === "/deploy/7" && url.searchParams.get("environment") === "13") {
+      expect(url.searchParams.get("log")).toBe("false")
       return json(route, {
         project,
         running: false,
@@ -216,6 +221,8 @@ async function mockStaging(
     }
     if (path === "/deploy/7/environments/13/releases")
       return json(route, options.retained ? [liveRelease, options.retained] : [liveRelease])
+    if (path === "/deploy/7/environments/13/runs" && method === "POST")
+      return json(route, { ...stagingRun, id: 101, state: "queued" }, 202)
     if (path === "/deploy/7/environments/12/releases" && options.promoted) {
       return json(route, [
         {
@@ -291,6 +298,123 @@ async function mockStaging(
   return requests
 }
 
+for (const lookup of ["delayed", "failed"]) {
+  test(`a staging link cannot act on remembered production while the lookup is ${lookup}`, async ({
+    page,
+  }) => {
+    await mockProject(page)
+    const requests = await mockStaging(page, { exists: false })
+    await page.goto("/deploy/7")
+    const header = page.locator("[data-slot=project-header]")
+    const command = header.getByRole("button", { name: "Deploy changes" })
+    await expect(command).toBeEnabled()
+    // Both re-entering the project and a query-only navigation in the same
+    // layout must ask again. Another client added staging in the meantime.
+    if (lookup === "delayed") await leave(page)
+    const held = Promise.withResolvers<void>()
+    let failed = lookup === "failed"
+    await page.route("**/api/v1/deploy/7/environments", async (route) => {
+      await held.promise
+      return failed ? json(route, INTERNAL, 500) : json(route, [production, staging])
+    })
+    const asked = page.waitForRequest("**/api/v1/deploy/7/environments")
+    await open(page, "/deploy/7?env=staging")
+    await asked
+    await slowly(header).toHaveAttribute("aria-busy", "true")
+    await expect(command).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Deployment actions" })).toHaveCount(0)
+    held.resolve()
+    if (failed) {
+      await expect(page.getByText("Could not read deployment environments")).toBeVisible()
+      await expect(command).toHaveCount(0)
+      await expect(page.getByRole("button", { name: "Deployment actions" })).toHaveCount(0)
+      failed = false
+      await page.getByRole("button", { name: "Try again", exact: true }).click()
+    }
+    await expect(page.getByRole("radio", { name: "Staging" })).toBeChecked()
+    await header.getByRole("button", { name: "Redeploy", exact: true }).click()
+    await expect(page).toHaveURL(/\/deploy\/7\/runs\/101$/)
+    expect(requests.map(({ path }) => path)).toEqual(["/deploy/7/environments/13/runs"])
+  })
+}
+
+test("a missing staging link offers production only by deliberate choice", async ({ page }) => {
+  await mockProject(page)
+  const requests = await mockStaging(page, { exists: false })
+  await page.goto("/deploy/7?env=staging")
+  await expect(page.getByText("This project has no staging environment")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Deployment actions" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Open production" }).click()
+  await expect(page).toHaveURL(/\/deploy\/7\?env=production$/)
+  await expect(page.getByRole("button", { name: "Deployment actions" })).toBeVisible()
+  expect(requests).toEqual([])
+})
+
+test("recreated staging starts without the removed environment's command or domain password", async ({
+  page,
+}) => {
+  const server = await mockProject(page)
+  const requests = await mockStaging(page)
+  let id = 13
+  await page.route("**/api/v1/deploy/7/environments", (route) =>
+    json(route, id ? [production, { ...staging, id }] : [production]),
+  )
+  await page.route("**/api/v1/deploy/7?environment=14&log=false", (route) =>
+    json(route, {
+      project,
+      running: false,
+      deployment: {
+        ...deployment,
+        environmentId: 14,
+        environmentName: "Staging",
+        environmentKind: "staging",
+        activeRun: undefined,
+      },
+    }),
+  )
+  await page.route(/\/deploy\/7\/environments\/(13|14)\/configuration$/, (route) => {
+    const saved = server.configuration()
+    return json(route, {
+      ...saved,
+      runtime: { ...saved.runtime, command: [id === 13 ? "original" : "replacement"] },
+      domains: [{ hostname: "staging.api.example.test", https: true, ownership: "managed" }],
+      revision: 1,
+      variables: [],
+      pending: { pending: false, desiredRevision: 1, changes: [] },
+    })
+  })
+  const runtime = "/deploy/7/settings/runtime?env=staging"
+  await page.goto(runtime)
+  const command = page.locator("#runtime-command")
+  await expect(command).toHaveValue("original")
+  await command.fill("unsaved command")
+  await expect(saveBar(page)).toBeVisible()
+  await open(page, "/deploy/7/settings/domains?env=staging")
+  const toggle = page.getByRole("button", { name: "Password on staging.api.example.test" })
+  await toggle.click()
+  await page.getByLabel("User name").fill("stage")
+  const password = page.locator("#domain-password-0")
+  await password.fill("only for the old staging")
+  await page.keyboard.press("Escape")
+  await expect(saveBar(page)).toBeVisible()
+
+  // Another client removes it, then adds a different environment on the same hostname.
+  id = 0
+  await nextRound(page)
+  await expect(page.getByText("This project has no staging environment")).toBeVisible()
+  id = 14
+  await nextRound(page)
+  await slowly(toggle).toHaveAttribute("aria-pressed", "false")
+  await expect(saveBar(page)).toHaveCount(0)
+  await toggle.click()
+  await expect(password).toHaveValue("")
+  await page.keyboard.press("Escape")
+  await open(page, runtime)
+  await expect(command).toHaveValue("replacement")
+  await expect(saveBar(page)).toHaveCount(0)
+  expect(requests).toEqual([])
+})
+
 for (const motion of ["reduce", "no-preference"] as const) {
   test(`the header waits for its environment switch and keeps keyboard focus with ${motion} motion`, async ({
     page,
@@ -306,7 +430,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
       return route.fallback()
     })
     const projectRead = page.waitForResponse((response) =>
-      response.url().endsWith("/api/v1/deploy/7"),
+      response.url().endsWith("/api/v1/deploy/7?log=false"),
     )
     await page.goto("/deploy/7", { waitUntil: "domcontentloaded" })
     await projectRead
@@ -329,15 +453,85 @@ for (const motion of ["reduce", "no-preference"] as const) {
   })
 }
 
+test("environment arrows keep separate drafts for the same hosted response", async ({ page }) => {
+  const mock = await mockProject(page, { runtimePlan: { errorPages: [502] } })
+  const writes = await mockStaging(page)
+  await page.route("**/api/v1/deploy/7/environments/13/**", (route) => {
+    if (route.request().method() !== "GET") return route.fallback()
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith("/configuration"))
+      return json(route, {
+        ...mock.configuration(),
+        revision: 1,
+        domains: [{ hostname: "staging.api.example.test", https: true, ownership: "managed" }],
+        variables: [],
+        pending: { pending: false, changes: [] },
+      })
+    if (url.pathname.endsWith("/maintenance")) return json(route, mock.maintenance())
+    if (url.pathname.endsWith("/pages/502"))
+      return json(route, { page: "502", content: "<h1>Staging saved</h1>", custom: true })
+    return route.fallback()
+  })
+  await page.goto("/deploy/7/settings/domains")
+  const production = page.getByRole("radio", { name: "Production" })
+  const staging = page.getByRole("radio", { name: "Staging" })
+  const gateway = page.getByRole("button", { name: "Edit 502 Bad gateway" })
+  const editor = page.getByRole("dialog", { name: /^502 Bad gateway/ })
+  const preview = editor.getByTitle("Preview of 502 Bad gateway")
+  const cancel = editor.getByRole("button", { name: "Cancel" })
+  const edit = async (before: string, value: string) => {
+    await gateway.click()
+    const lines = editor.locator(".monaco-editor .view-lines")
+    await expect(lines).toContainText(before, { timeout: 20_000 })
+    await lines.click()
+    await pasteResponsePage(page, value)
+    await expect(preview).toHaveAttribute("srcdoc", value)
+    await cancel.click()
+  }
+  const liveDraft = "<h1>Production draft</h1>"
+  const stageDraft = "<h1>Staging draft</h1>"
+  await edit("Shipped", liveDraft)
+  await production.press("ArrowRight")
+  await expect(staging).toBeChecked()
+  await expect(staging).toBeFocused()
+  await edit("Staging saved", stageDraft)
+  expect(
+    await page.evaluate(() =>
+      /Production draft|Staging draft/.test(
+        JSON.stringify([location.href, history.state, localStorage, sessionStorage]),
+      ),
+    ),
+  ).toBe(false)
+  // Production changed elsewhere while the operator was looking at staging.
+  mock.routePages()["502"] = "<h1>Updated production</h1>"
+  await staging.press("ArrowLeft")
+  await expect(production).toBeChecked()
+  await expect(production).toBeFocused()
+  await gateway.click()
+  await expect(preview).toHaveAttribute("srcdoc", liveDraft)
+  await expect(editor.getByText("The saved page has changed")).toBeVisible()
+  await editor.getByRole("button", { name: "Reset draft" }).click()
+  await page
+    .getByRole("dialog", { name: "Discard changes?" })
+    .getByRole("button", { name: "Discard", exact: true })
+    .click()
+  await expect(preview).toHaveAttribute("srcdoc", mock.routePages()["502"])
+  await cancel.click()
+  await staging.click()
+  await expect(staging).toBeChecked()
+  await gateway.click()
+  await expect(preview).toHaveAttribute("srcdoc", stageDraft)
+  expect(writes).toEqual([])
+})
+
 for (const width of [390, 1440]) {
-  test(`project links, Back and a deliberate environment switch agree at ${width}px`, async ({
-    page,
-  }) => {
+  const stagingLink = "/deploy/7?env=staging&range=1h#project-environment"
+  const productionLink = "/deploy/7?env=production&range=1h#project-environment"
+
+  async function openStagingProject(page: Page) {
     await page.setViewportSize({ width, height: 900 })
     await mockProject(page)
     await mockStaging(page)
-    const stagingLink = "/deploy/7?env=staging&range=1h#project-environment"
-    const productionLink = "/deploy/7?env=production&range=1h#project-environment"
     await page.goto(stagingLink)
     const group = page.getByRole("radiogroup", { name: "Environment" })
     const stage = group.getByRole("radio", { name: "Staging" })
@@ -345,6 +539,13 @@ for (const width of [390, 1440]) {
     const domain = page.getByText("staging.api.example.test").first()
     await expect(stage).toBeChecked()
     await expect(domain).toBeVisible()
+    return { stage, prod, domain }
+  }
+
+  test(`project links, Back and a deliberate environment switch agree at ${width}px`, async ({
+    page,
+  }) => {
+    const { stage, prod, domain } = await openStagingProject(page)
     await page.evaluate((url) => window.history.pushState(null, "", url), productionLink)
     await expect(prod).toBeChecked()
     await expect(domain).not.toBeVisible()
@@ -358,9 +559,34 @@ for (const width of [390, 1440]) {
     await page.reload()
     await expect(prod).toBeChecked()
     await expect(domain).not.toBeVisible()
-    // An in-project link with no explicit environment inherits this tab's choice.
-    await page.evaluate(() => window.history.pushState(null, "", "/deploy/7"))
+  })
+
+  test(`a bare project link honours a switch from staging to production at ${width}px`, async ({
+    page,
+  }) => {
+    const { prod, domain } = await openStagingProject(page)
+    await prod.click()
+    await expect(page).toHaveURL(productionLink)
+    // Load a fresh document so the preceding page's checked radio cannot satisfy the assertion.
+    await page.goto("/deploy/7")
     await expect(prod).toBeChecked()
+    await expect(prod).toBeEnabled()
+    await expect(domain).not.toBeVisible()
+  })
+
+  test(`a bare project link inherits staging and remembers a switch at ${width}px`, async ({
+    page,
+  }) => {
+    const { stage, prod, domain } = await openStagingProject(page)
+    // Starting on staging distinguishes the remembered choice from the production default.
+    await page.evaluate(() => window.history.pushState(null, "", "/deploy/7"))
+    await page.reload()
+    await expect(stage).toBeChecked()
+    await expect(domain).toBeVisible()
+    await prod.click()
+    await expect(prod).toBeChecked()
+    await expect(domain).not.toBeVisible()
+    await expect(page).toHaveURL("/deploy/7")
     await stage.click()
     await expect(stage).toBeChecked()
     await expect(page).toHaveURL("/deploy/7")
@@ -369,6 +595,197 @@ for (const width of [390, 1440]) {
     await expect(domain).toBeVisible()
   })
 }
+
+test("a missing staging link and Back never open production without a choice", async ({ page }) => {
+  await mockProject(page)
+  await mockStaging(page, { exists: false })
+  const reads: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (/^\/api\/v1\/deploy\/7(\/runs|\/operations)?$/.test(url.pathname))
+      reads.push(url.pathname + url.search)
+  })
+  const stagingLink = "/deploy/7?env=staging&range=1h#project-environment"
+  const productionLink = "/deploy/7?env=production&range=1h#project-environment"
+  await page.goto(stagingLink)
+  const absent = page.getByText("This project has no staging environment")
+  const actions = page.getByRole("button", { name: "Deployment actions" })
+  await expect(absent).toBeVisible()
+  await expect(actions).toHaveCount(0)
+  expect(reads).toEqual([])
+
+  await page.evaluate((url) => window.history.pushState(null, "", url), productionLink)
+  await expect(actions).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(stagingLink)
+  await expect(absent).toBeVisible()
+  await expect(actions).toHaveCount(0)
+  await page.getByRole("button", { name: "Open production" }).click()
+  await expect(page).toHaveURL(productionLink)
+  await expect(actions).toBeVisible()
+})
+
+test("removing staging on a poll withdraws its commands until staging returns", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await mockProject(page)
+  await mockStaging(page)
+  const link = "/deploy/7?env=staging"
+  await page.goto(link)
+  const promote = page.getByRole("button", { name: "Promote", exact: true })
+  await expect(promote).toBeVisible()
+  await page.route("**/api/v1/deploy/7/environments", (route) => json(route, [production]), {
+    times: 1,
+  })
+  await page.clock.fastForward(31_000)
+  await expect(page.getByText("This project has no staging environment")).toBeVisible()
+  await expect(page).toHaveURL(link)
+  await expect(promote).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Deployment actions" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Check again" }).click()
+  await expect(promote).toBeVisible()
+  await expect(page.getByRole("radio", { name: "Staging" })).toBeChecked()
+})
+
+for (const when of ["on entry", "on a later poll"]) {
+  test(`a production summary cannot supply commands for a staging link ${when}`, async ({
+    page,
+  }) => {
+    await mockProject(page)
+    const writes = await mockStaging(page)
+    const link = "/deploy/7?env=staging"
+    const promote = page.getByRole("button", { name: "Promote", exact: true })
+    if (when === "on a later poll") {
+      await page.goto(link)
+      await expect(promote).toBeVisible()
+    }
+    await page.route(
+      ({ pathname, searchParams }) =>
+        pathname === "/api/v1/deploy/7" && searchParams.get("environment") === "13",
+      (route) => json(route, { project, running: false, deployment }),
+      { times: 1 },
+    )
+    if (when === "on entry") await page.goto(link)
+    else await nextRound(page)
+    await expect(
+      page.getByText("The project did not return the requested staging environment."),
+    ).toBeVisible()
+    await expect(promote).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Deployment actions" })).toHaveCount(0)
+    await page.getByRole("button", { name: "Try again", exact: true }).click()
+    await expect(promote).toBeVisible()
+    await expect(page.getByRole("radio", { name: "Staging" })).toBeChecked()
+    expect(writes).toEqual([])
+  })
+}
+
+test("a retained staging run waits for its own domains before naming any in rollback", async ({
+  page,
+}) => {
+  await mockProject(page)
+  const retained = { ...stagingRelease, id: 30, number: 1, runId: 95, state: "retained" }
+  const writes = await mockStaging(page, { retained })
+  const snapshot = {
+    run: { ...stagingRun, id: 95, runNumber: 5, releaseId: retained.id },
+    steps: [],
+  }
+  await page.route("**/api/v1/deploy/7/runs/95", (route) => json(route, snapshot))
+  await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/95\/stream/, (socket) => {
+    socket.send(JSON.stringify({ type: "snapshot", data: snapshot, ts: Date.now() }))
+  })
+  const lookedUp = Promise.withResolvers<void>()
+  await page.route("**/api/v1/deploy/7/environments", async (route) => {
+    await lookedUp.promise
+    return route.fallback()
+  })
+  const operations: (string | null)[] = []
+  const observed = Promise.withResolvers<void>()
+  const changed = Promise.withResolvers<void>()
+  await page.route("**/api/v1/deploy/7/operations*", async (route) => {
+    const id = new URL(route.request().url()).searchParams.get("environment")
+    operations.push(id)
+    if (id !== "13") return route.fallback()
+    if (operations.length > 1) {
+      await changed.promise
+      return json(route, {
+        ...healthyOperations,
+        releaseId: 32,
+        domains: { status: "available", domains: [] },
+      })
+    }
+    await observed.promise
+    const siteName = "just-dashboard-env-13.conf"
+    return json(route, {
+      ...healthyOperations,
+      releaseId: 31,
+      domains: {
+        status: "available",
+        siteName,
+        domains: [
+          {
+            hostname: "stage.example.test",
+            https: true,
+            ownership: "managed",
+            route: "served",
+            servedBy: siteName,
+            certificate: "valid",
+          },
+        ],
+      },
+    })
+  })
+
+  const releases = page.waitForResponse("**/api/v1/deploy/7/environments/13/releases*")
+  await page.goto("/deploy/7/runs/95")
+  await releases
+  await page.getByRole("button", { name: "More actions for Deployment #5" }).click()
+  await page.getByRole("menuitem", { name: "Roll back to this release" }).click()
+  const dialog = page.getByRole("dialog", { name: "Roll back to release #1" })
+  await expect(dialog).toContainText(`${project.name} · Environment #13`)
+  const domains = dialog.getByRole("region", { name: "Domains" })
+  await expect(domains).toHaveText("Domains not confirmed")
+  expect(operations).toEqual([])
+  lookedUp.resolve()
+  await expect(dialog).toContainText(`${project.name} · Staging`)
+  await expect.poll(() => operations).toEqual(["13"])
+  await expect(domains).toHaveText("Domains not confirmed")
+  observed.resolve()
+  await expect(domains).toContainText("stage.example.test")
+
+  // The same environment now has a different live release. Neither the old
+  // observation nor the still-saved endpoint can confirm its public domains.
+  const summary = Promise.withResolvers<void>()
+  await page.route(
+    ({ pathname, searchParams }) =>
+      pathname === "/api/v1/deploy/7" && searchParams.get("environment") === "13",
+    async (route) => {
+      await summary.promise
+      return json(route, {
+        project,
+        running: false,
+        deployment: {
+          ...deployment,
+          environmentId: 13,
+          environmentName: "Staging",
+          environmentKind: "staging",
+          liveReleaseId: 32,
+          endpoint: "https://saved.example.test",
+          activeRun: undefined,
+        },
+      })
+    },
+  )
+  await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
+  await expect(domains).toHaveText("Domains not confirmed")
+  expect(operations).toEqual(["13"])
+  summary.resolve()
+  await expect.poll(() => operations).toEqual(["13", "13"])
+  await expect(domains).toHaveText("Domains not confirmed")
+  changed.resolve()
+  await expect(domains).toHaveText("The live release has no public domains")
+  expect(writes).toEqual([])
+})
 
 test("a settings shortcut keeps the requested project environment and section", async ({
   page,
@@ -458,6 +875,42 @@ test("a production that takes only promotions offers Promote where it offered De
   const header = page.locator('[data-slot="project-header"]')
   await expect(header.getByRole("button", { name: "Promote from staging…" })).toBeVisible()
   await expect(header.getByRole("button", { name: /^Deploy( changes)?$/ })).toHaveCount(0)
+})
+
+test("a newer live staging release cannot replace the default chosen for review", async ({
+  page,
+}) => {
+  await mockProject(page)
+  const writes = await mockStaging(page, { promotionOnly: true, idle: true })
+  await page.goto("/deploy/7")
+  const start = page.getByRole("button", { name: "Promote from staging…" })
+  const dialog = page.getByRole("dialog", { name: /^Promote/ })
+  const choice = dialog.getByRole("button", { name: "Staging release #2", exact: true })
+  await start.click()
+  await expect(choice).toHaveAttribute("aria-pressed", "true")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
+
+  // On reopening, #2 is still selected while the new list is on its way.
+  const answer = await holdRead(page, "/deploy/7/environments/13/releases", [
+    { ...stagingRelease, id: 32, number: 3, runId: 98 },
+    { ...stagingRelease, state: "retained" },
+  ])
+  await start.click()
+  await expect(choice).toHaveAttribute("aria-pressed", "true")
+  const proceed = dialog.getByRole("button", { name: "Continue" })
+  await proceed.click()
+  await expect(dialog).toHaveAccessibleName("Promote staging release #2")
+  const promote = dialog.getByRole("button", { name: "Promote to production" })
+  await expect(promote).toBeEnabled()
+  answer()
+  await dialog.getByRole("button", { name: "Back", exact: true }).click()
+  await expect(dialog.getByRole("button", { name: "Staging release #3" })).toBeVisible()
+  await expect(choice).toHaveAttribute("aria-pressed", "true")
+  await proceed.click()
+  await promote.click()
+  await expect(page).toHaveURL(/\/deploy\/7\/runs\/99$/)
+  expect(writes.find(({ path }) => path.endsWith("/promote"))?.body).toEqual({ releaseId: 31 })
 })
 
 test.describe("Phone promotion", () => {
@@ -650,6 +1103,7 @@ test("a pull request's preview is promoted into staging from its row, with stagi
   ).toEqual({
     source: "preview",
     preview: 42,
+    releaseId: previewReading.source.release.id,
   })
   // Production was never asked to take it.
   expect(requests.some((entry) => entry.path === "/deploy/7/environments/12/promote")).toBe(false)

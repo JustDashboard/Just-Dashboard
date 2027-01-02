@@ -16,6 +16,18 @@ language (`openapi-generator`, or whatever the language has), read it to learn w
 answers, or check a script against it. Account → API keys links it beside the `jd` download when a deploy key
 is minted, and `jd openapi [--yaml]` prints it as the server serves it.
 
+## Reading projects without run output
+
+`GET /deploy/`, `GET /deploy/?view=archived` and `GET /deploy/{id}` include `lastRun.log` on the
+project record whenever it has a last run. Sessions, keys and the assistant get the same default.
+A client polling project state can pass `log=false` to leave the field out of the response.
+`log=true` or no flag returns the stored tail, including `""` for a run with no output. The flag
+has no effect on `view=fleet`, which returns deployment summaries.
+
+The OpenAPI `fleet` tag documents the flag for HTTP callers. The generated clients keep their
+existing signatures and receive the log by default. Generating a first query argument for
+`DeployGet` would require changing Go callers and move the options argument in TypeScript.
+
 ## How it is produced
 
 Nothing in the document is written by hand except one sentence per route. `Server.Routes` keeps the
@@ -118,6 +130,9 @@ not require a regeneration by itself.
   name; `x-destructive` marks the routes behind `s.destructive`, from its marker, and the notes say
   "Destructive" there too.
 - **Query parameters are listed by hand** in the table, read off each handler's `r.URL.Query()`.
+- **Optional headers** such as `X-JD-Expected-Window-Id` for watch and canary decisions are
+  documented in the operation notes. The generated clients accept them through Go's `WithHeader`
+  and TypeScript's `headers` request options, preserving the original operation signatures.
 - **Hand-shaped answers.** 33 operations answer a `map[string]any` the handler assembles; their
   `shape` is read off the handler and marked "Assembled by the handler" in the schema. The anonymous
   request structs the handlers used to decode were given named types in their own files

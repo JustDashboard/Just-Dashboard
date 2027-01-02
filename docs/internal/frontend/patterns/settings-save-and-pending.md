@@ -27,7 +27,10 @@ says how many edits the page holds, where they are and when they take effect.
   stand 14px apart.
 - **The bar** (`components/settings/save-bar.tsx`, drawn with `FloatingBar`): the one thing on a
   settings page that floats, so it is glass. It slides in once something is edited. Save is its blue
-  command, at the trailing end. Save writes each dirty form in page order. Ctrl+S or ⌘S (`SaveKey`) and Enter in a field are the same Save.
+  command, at the trailing end. Save writes dirty forms
+  in page order. A form that changes the page address, such as a system account rename, sets
+  `saveLast` and waits for all other edits to save successfully. Ctrl+S or ⌘S (`SaveKey`) and
+  Enter in a field are the same Save.
 - **`PendingStrip`** (`components/settings/pending-strip.tsx`): a headline, a line of detail and
   the pending items, each a link to where it is changed. It has no button of its own: the page's
   command takes the items live.
@@ -45,10 +48,16 @@ says how many edits the page holds, where they are and when they take effect.
 3. **A save that needs an answer waits for it.** Where saving replaces a container or turns
    something off, the bar asks first; Save waits on the confirmation, and a cancelled or refused
    change leaves the draft as it was chosen ([`confirmations.md`](confirmations.md)).
+   A remembered dirty form counts on the bar immediately. Its `Answered` holds Save and the
+   keyboard shortcuts while the read is out, unless the server checks the draft's revision
+   ([`data-flow.md`](data-flow.md#remembered-answers)).
+   The page's save shortcut waits while a dialog, menu or listbox owns the keyboard.
+   Moving the highlight in an open `Select` leaves both the selection and the draft alone.
 4. **A save that is held names the field.** *Fix “Cache size” before saving*, by the field's label, and
    pressing it goes to the field. Give the `Field` its `error`, or mark the control or the section's
    note with `data-fault` (`components/settings/save-bar-fault.ts`). Where nothing typed is wrong,
-   `held` says the reason in words.
+   `held` says the reason in words. If a form stays mounted behind another view, pass
+   `onReveal` to `SaveBarProvider` to reopen that view before focusing the field.
 5. **A refusal stays with the form.** The server's words stand over the form that was refused, the
    field it names is marked, and the draft is kept.
 6. **The strip arrives for what is stored, never for what is typed.** A strip that came with the
@@ -66,8 +75,9 @@ says how many edits the page holds, where they are and when they take effect.
 9. **A setting on a reading page takes the same bar.** The page mounts a `SaveBarProvider` around
    one `SettingSection`. A column beside a rail passes `inline`, so the bar holds to the foot of
    the column it saves instead of floating over the area.
-10. **An account that cannot change a setting reads its value** in the control's place, and the bar
-   never appears.
+10. **A read-only setting shows its value** in the control's place. A clean read-only form stays
+    off the bar. If a form becomes read-only with unsaved edits, pass a `held` reason to keep
+    the dirty form registered. Save stays disabled while Discard and the leave guard remain active.
 
 ## The phone
 
@@ -84,8 +94,12 @@ row's title an `h3`.
 ## Held by
 
 `deploy-settings-a.spec.ts` and `deploy-settings-b.spec.ts` (the column, the bar, the strip),
-`design-system.spec.ts` (*a settings page's sections are the level under its title*). The rest is
-review.
+`deploy-settings-saves.spec.ts` (the returning draft, the shortcut and concurrent changes),
+`design-system.spec.ts` (*a settings page's sections are the level under its title*),
+`proxy-config.spec.ts` (keyboard ownership), `system-users.spec.ts` (rename order, locked
+fields, retry and separate account number and limit changes),
+`network-dns-engine.spec.ts` (read-only drafts) and `network-vpn-page.spec.ts` (returning to an
+invalid setting). The rest is review.
 
 ## Related
 

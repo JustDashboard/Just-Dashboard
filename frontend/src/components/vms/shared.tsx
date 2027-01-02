@@ -5,7 +5,7 @@ import { ProductLogo, platformProduct } from "@/components/product-logo"
 import { Status, toneFor } from "@/components/status-dot"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
-import type { Job, VMAction, VMInventory, VMMachine, VMProvider } from "@/lib/types"
+import type { VMAction, VMInventory, VMMachine, VMProvider } from "@/lib/types"
 import { machinePath, matchesVMTarget, validMachineRoute, VM_STATES } from "@/lib/vms"
 
 export async function readVMTarget(vm: VMMachine, action: VMAction, signal?: AbortSignal) {
@@ -18,7 +18,10 @@ export async function readVMTarget(vm: VMMachine, action: VMAction, signal?: Abo
   return target
 }
 
-export function useVMInventory(enabled = true, provider?: string) {
+export function useVMInventory(
+  enabled = true,
+  { provider, creating = false }: { provider?: string; creating?: boolean } = {},
+) {
   return usePoll(
     async (signal) => {
       const data = await get<VMInventory>("/vms", provider ? { provider } : undefined, signal)
@@ -29,16 +32,12 @@ export function useVMInventory(enabled = true, provider?: string) {
     },
     15000,
     [provider],
-    { enabled, key: provider ? undefined : "/vms" },
+    // The creation form owns the pending submission and the resulting job link.
+    { enabled, key: provider ? undefined : "/vms", retainOnChange: creating },
   )
 }
 
-export function useVMJobs(enabled: boolean) {
-  return usePoll((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
-    enabled,
-    key: "/jobs",
-  })
-}
+export { useJobs as useVMJobs } from "@/hooks/use-jobs"
 
 export function providerLogo(provider: string) {
   if (provider === "libvirt") return "qemu"

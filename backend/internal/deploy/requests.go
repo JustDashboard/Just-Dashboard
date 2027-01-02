@@ -166,7 +166,7 @@ func ObserveRunTraffic(ctx context.Context, record RequestRecord, snapshot RunSn
 	// A window's bounds are inclusive, so the instant of activation belongs
 	// to "after" alone — a request served at that exact moment was served by
 	// the new release.
-	before, err := record.Window(ctx, route, accesslog.Filter{Since: at.Add(-runTrafficWindow), Until: at.Add(-time.Nanosecond), Limit: 1})
+	before, err := record.Window(ctx, route, accesslog.Filter{Since: at.Add(-runTrafficWindow), Until: at.Add(-time.Nanosecond), FiguresOnly: true})
 	if err != nil {
 		result.Reason = "This deployment's request record could not be read. Open Proxy to check the ingress is running."
 		return result
@@ -179,7 +179,7 @@ func ObserveRunTraffic(ctx context.Context, record RequestRecord, snapshot RunSn
 	if afterUntil.After(now) {
 		afterUntil = now
 	}
-	after, err := record.Window(ctx, route, accesslog.Filter{Since: *at, Until: afterUntil, Limit: 1})
+	after, err := record.Window(ctx, route, accesslog.Filter{Since: *at, Until: afterUntil, FiguresOnly: true})
 	if err != nil {
 		result.Reason = "This deployment's request record could not be read. Open Proxy to check the ingress is running."
 		return result
@@ -215,7 +215,7 @@ func ObserveTrafficPulse(ctx context.Context, record CachedRecord, environmentID
 		return pulse
 	}
 	since := now.Add(-time.Hour)
-	window, err := record.Cached(ctx, deploymentRouteName(environmentID), accesslog.Filter{Since: since, Until: now, Limit: 1}, time.Minute)
+	window, err := record.Cached(ctx, deploymentRouteName(environmentID), accesslog.Filter{Since: since, Until: now, FiguresOnly: true}, time.Minute)
 	if err != nil || !window.Coverage.Exists {
 		return pulse
 	}

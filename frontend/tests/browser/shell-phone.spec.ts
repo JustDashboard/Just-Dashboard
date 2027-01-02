@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { mockProject } from "./deploy-fixture"
+import { expectGlassBudget } from "./live-glass"
 import { navigationButton } from "./navigation-button"
 import { expectPressBox } from "./press-box"
 
@@ -494,11 +495,37 @@ test.describe("on a phone", () => {
     await page.setViewportSize({ width: 390, height: 480 })
     await expect(tabBar(page)).not.toBeInViewport()
     await expect.poll(taken).toBe("0px")
+    await page.setViewportSize({ width: 844, height: 170 })
+    await expect(field).toBeFocused()
+    await expect(tabBar(page)).not.toBeInViewport()
+    await expect.poll(taken).toBe("0px")
+    // Dismiss the keyboard without moving the focus out of the field.
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+    await expect.poll(taken).not.toBe("0px")
+    await expect(field).toBeFocused()
+    await page.setViewportSize({ width: 390, height: 480 })
+    await expect(tabBar(page)).not.toBeInViewport()
     // What gives the focus back to it brings it back, keyboard or not.
     await tabBar(page).getByRole("button", { name: "Search", exact: true }).focus()
     await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+  })
+
+  test("the save bar shares the foot with tabs and Search after typing", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/settings/general")
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+    const name = page.getByRole("textbox", { name: "Project name", exact: true })
+    await name.fill("shop-front")
+    await expect(name).toBeFocused()
+    await page.setViewportSize({ width: 390, height: 480 })
+    await expect(tabBar(page)).not.toBeInViewport()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole("region", { name: "Save changes" })).toBeInViewport({ ratio: 1 })
+    await expectGlassBudget(page, "unsaved project settings after dismissing the keyboard")
   })
 
   // The name shared its row with the verbs whatever its length, so an address was
@@ -720,10 +747,8 @@ test("Reduce transparency makes the glass solid, and the next load starts that w
 test.describe("Pause animations", () => {
   /**
    * What is moving, by name: every running animation or transition that takes
-   * longer than a frame from start to end. A paused page still starts them (a
-   * hover's colour, a state's class) and each is over in a hundredth of a
-   * millisecond, so "running" alone would count whatever a sample happened to
-   * catch in that instant; what must be absent is anything with time in it.
+   * longer than a frame from start to end. A paused page still runs keyframes
+   * to their final state, so a sample can catch one in that instant.
    */
   const moving = (page: Page) =>
     page.evaluate(() =>
@@ -764,6 +789,7 @@ test.describe("Pause animations", () => {
 
     await pause(page)
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused")
+    await expect(page.locator("body")).toHaveCSS("transition-duration", "0s")
     await expect.poll(() => moving(page)).toEqual([])
 
     await page.reload()

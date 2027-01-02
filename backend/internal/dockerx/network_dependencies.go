@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	cerrdefs "github.com/containerd/errdefs"
-	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/network"
 )
 
@@ -95,7 +94,7 @@ func (c *Client) NetworkDependencies(ctx context.Context, id string, extra ...st
 	if err != nil {
 		return nil, err
 	}
-	containers, err := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	containers, err := c.listContainerSummaries(ctx, true, nil)
 	if err != nil {
 		return nil, fmt.Errorf("the containers that depend on %s could not be listed: %w", insp.Name, err)
 	}

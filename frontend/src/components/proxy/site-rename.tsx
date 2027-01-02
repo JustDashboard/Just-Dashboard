@@ -9,43 +9,28 @@ import { Field } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import type { LeaveGuard } from "@/components/proxy/site-form"
 
 const SITE_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+type RenameProps = {
+  vhost: VHost | null
+  onOpenChange: (open: boolean) => void
+  beforeRename?: LeaveGuard
+  onRename: (vhost: VHost, to: string) => Promise<void>
+}
 
 /**
  * Renames a site: a new name, and one change on the host behind nginx's
  * test. A refusal stays in the dialog with nginx's reason, since the name
  * typed is what the operator would change to try again.
  */
-export function SiteRenameDialog({
-  vhost,
-  onOpenChange,
-  onRename,
-}: {
-  vhost: VHost | null
-  onOpenChange: (open: boolean) => void
-  onRename: (vhost: VHost, to: string) => Promise<void>
-}) {
+export function SiteRenameDialog(props: RenameProps) {
   // Keyed per site, so reopening for another one starts from its name.
-  return (
-    <SiteRenameBody
-      key={vhost?.name ?? ""}
-      vhost={vhost}
-      onOpenChange={onOpenChange}
-      onRename={onRename}
-    />
-  )
+  return <SiteRenameBody key={props.vhost?.name ?? ""} {...props} />
 }
 
-function SiteRenameBody({
-  vhost,
-  onOpenChange,
-  onRename,
-}: {
-  vhost: VHost | null
-  onOpenChange: (open: boolean) => void
-  onRename: (vhost: VHost, to: string) => Promise<void>
-}) {
+function SiteRenameBody({ vhost, onOpenChange, beforeRename, onRename }: RenameProps) {
   const form = useId()
   const confd = vhost?.layout === "conf.d"
   const [name, setName] = useState(vhost ? current(vhost) : "")
@@ -55,18 +40,23 @@ function SiteRenameBody({
   const invalid = value !== "" && !SITE_NAME.test(value)
   const unchanged = vhost !== null && value === current(vhost)
 
-  const submit = async () => {
+  const submit = () => {
     if (busy || !vhost || !value || invalid || unchanged) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      await onRename(vhost, value)
-      onOpenChange(false)
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
+    const apply = async () => {
+      setBusy(true)
+      setError(undefined)
+      try {
+        await onRename(vhost, value)
+        onOpenChange(false)
+      } catch (err) {
+        setError(errorMessage(err))
+      } finally {
+        setBusy(false)
+      }
     }
+    // On the site's page a rename replaces the owner of the response drafts.
+    if (beforeRename) beforeRename(apply)
+    else void apply()
   }
 
   return (
@@ -96,7 +86,7 @@ function SiteRenameBody({
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault()
-          void submit()
+          submit()
         }}
       >
         {vhost && <CopyValue label="Copy file path" wrap="anywhere" value={vhost.path} />}

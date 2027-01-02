@@ -119,22 +119,30 @@ export const wait = (
   ...extra,
 })
 
+const checkoutBlocker = {
+  blockingState: "idle in transaction",
+  blockingSeconds: 300,
+  blockingUser: "checkout",
+}
+
 /** 201 waits on 101; 301 waits on 201 and — as the server reports a queue — on 101 too. */
 export const LOCKS = {
   supported: true,
   truncated: false,
   waits: [
     wait("201", "101", {
-      blockingState: "idle in transaction",
-      blockingSeconds: 300,
-      blockingUser: "checkout",
+      ...checkoutBlocker,
       mode: "ShareLock",
       lockType: "transactionid",
       object: "transaction 108448",
     }),
-    wait("301", "201", { blockingState: "active", mode: "AccessExclusiveLock" }),
-    wait("301", "101", { blockingState: "idle in transaction", mode: "AccessExclusiveLock" }),
-    wait("401", "301", { blockingState: "active" }),
+    wait("301", "201", {
+      blockingState: "active",
+      blockingQuery: "SELECT * FROM orders -- 201",
+      mode: "AccessExclusiveLock",
+    }),
+    wait("301", "101", { ...checkoutBlocker, mode: "AccessExclusiveLock" }),
+    wait("401", "301", { blockingState: "active", blockingQuery: "SELECT * FROM orders -- 301" }),
   ],
   locks: [
     {

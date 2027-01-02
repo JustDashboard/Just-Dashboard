@@ -25,6 +25,7 @@ import {
   SESSION_STATES,
   THRESHOLDS,
   behind,
+  lockSession,
   lockTree,
   statusOf,
   stopsFor,
@@ -84,12 +85,7 @@ export function LocksView({ activity }: { activity: PollState<DbActivityResponse
   const { id } = useDatabase()
   const [frame, width] = useColumnWidth<HTMLDivElement>()
   const locks = usePoll((signal) => readLocks(id, signal), 5000, [id])
-  const refreshSessions = activity.refresh
-  const refreshLocks = locks.refresh
-  const stops = useStops(() => {
-    refreshLocks()
-    refreshSessions()
-  })
+  const stops = useStops(activity, locks)
   const [tableOpen, setTableOpen] = useViewState(`databases.${id}.performance.locktable`, false)
   const waits = locks.data?.waits
   const tree = useMemo(() => lockTree(waits ?? []), [waits])
@@ -182,37 +178,15 @@ function LockRow({
   const waiters = behind(node)
   const wait = node.wait
   const session = sessions.get(node.pid)
-  // The server marks a blocker that is not a session — a prepared
-  // transaction, a session it no longer lists — by naming no account for it.
-  const phantom = root && !node.user && !session
-  // Whether there is a statement to cancel. The session list knows; without
-  // it, a waiter is running the statement that waits, and a blocker only if
-  // the lock list gave it a statement and does not call it idle.
-  const offered = phantom
-    ? { cancel: false, terminate: false }
-    : session
-      ? stopsFor(session, stops.can)
-      : {
-          cancel:
-            stops.can.cancel &&
-            (!root || (Boolean(node.query) && !/idle|sleep/i.test(node.state ?? ""))),
-          terminate: stops.can.kill,
-        }
-  const running = session
-    ? statusOf(session) === "active" || statusOf(session) === "blocked"
-    : !root || (Boolean(node.query) && !/idle|sleep/i.test(node.state ?? ""))
+  const subject = session ?? lockSession(node)
+  const offered = subject && stopsFor(subject, stops.can)
+  const running = subject && (statusOf(subject) === "active" || statusOf(subject) === "blocked")
   const state = session
     ? SESSION_STATES.find((entry) => entry.id === statusOf(session))?.label.toLowerCase()
     : node.state
   const user = node.user ?? session?.user
   const client = clientOf(session?.application, known)
   const late = !root && (node.seconds ?? 0) >= THRESHOLDS.blocked
-  const subject = {
-    pid: node.pid,
-    user,
-    application: session?.application,
-    query: node.query,
-  }
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 items-start gap-3">
@@ -279,7 +253,7 @@ function LockRow({
           )}
           {node.query ? (
             <StatementLine text={node.query} className="text-hint text-muted-foreground" />
-          ) : phantom ? (
+          ) : !subject ? (
             <p className="text-hint text-muted-foreground">
               Not a session: a prepared transaction, or one the server no longer lists.
             </p>
@@ -298,7 +272,7 @@ function LockRow({
           )}
         </div>
         <PlainActions>
-          {offered.cancel && (
+          {subject && offered?.cancel && (
             <IconAction
               label={`Cancel the statement of session ${node.pid}`}
               onClick={() => stops.cancel(subject)}
@@ -306,7 +280,7 @@ function LockRow({
               <StopCircle />
             </IconAction>
           )}
-          {offered.terminate && (
+          {subject && offered?.terminate && (
             <IconAction
               label={`Terminate session ${node.pid}`}
               onClick={() => stops.terminate(subject)}

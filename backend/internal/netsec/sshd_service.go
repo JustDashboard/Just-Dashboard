@@ -33,6 +33,13 @@ type SSHService struct {
 
 var sshServiceUnits = []string{"ssh.service", "sshd.service"}
 
+// sshServiceProps are what readSSHService asks about them.
+const sshServiceProps = "Id,LoadState,ActiveState,UnitFileState"
+
+func systemctlShowRead(units []string, props string) hostexec.Read {
+	return hostexec.Read{Name: "systemctl", Args: append([]string{"show", "-p", props}, units...)}
+}
+
 // systemctlShow runs `systemctl show` for the units and properties given.
 var systemctlShow = func(ctx context.Context, units []string, props string) (string, bool) {
 	if !hostexec.AvailableOnHost("systemctl") {
@@ -40,19 +47,18 @@ var systemctlShow = func(ctx context.Context, units []string, props string) (str
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	args := append([]string{"show", "-p", props}, units...)
-	out, err := hostexec.CommandOnHost(runCtx, "systemctl", args...).Output()
-	if err != nil && len(out) == 0 {
+	out, _, err := systemctlShowRead(units, props).Run(runCtx)
+	if err != nil && out == "" {
 		return "", false
 	}
-	return string(out), true
+	return out, true
 }
 
 // readSSHService asks systemd about both names at once and takes the first one
 // that is loaded. On Debian both answer with Id=ssh.service, since one is the
 // other's alias.
 func readSSHService(ctx context.Context) *SSHService {
-	out, ok := systemctlShow(ctx, sshServiceUnits, "Id,LoadState,ActiveState,UnitFileState")
+	out, ok := systemctlShow(ctx, sshServiceUnits, sshServiceProps)
 	if !ok {
 		return nil
 	}

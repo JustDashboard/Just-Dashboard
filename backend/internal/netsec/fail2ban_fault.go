@@ -105,7 +105,7 @@ func showValue(out, key string) string {
 // rather than as the wall-clock line, whose zone is an abbreviation Go cannot
 // read back ("Thu 2026-12-10 12:55:56 CET").
 func unitSince(ctx context.Context, unit string) time.Time {
-	out, err := run(ctx, "systemctl", "show", unit, "-p", "ActiveEnterTimestampMonotonic")
+	out, err := run(ctx, "systemctl", unitSinceArgs(unit)...)
 	if err != nil {
 		return time.Time{}
 	}
@@ -265,4 +265,8 @@ func fail2banInstall(r osRelease) *Fail2banInstall {
 		return &Fail2banInstall{Family: "arch", Packages: []string{"fail2ban"}, Command: "pacman -S fail2ban"}
 	}
 	return &Fail2banInstall{Packages: []string{"fail2ban"}, Command: "fail2ban from the distribution's packages"}
+}
+
+func unitSinceArgs(unit string) []string {
+	return []string{"show", unit, "-p", "ActiveEnterTimestampMonotonic"}
 }

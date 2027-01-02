@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 )
 
 // vectorState is a link made with the protocol document's server id and site
@@ -595,4 +597,19 @@ func TestAResultIsToldWhenItsRecordCannotBeFinished(t *testing.T) {
 
 func (s *Service) finishRecord(ctx context.Context, id, status, errText string, at time.Time) {
 	s.finishWithResult(ctx, id, CommandResult{Status: status, StartedAt: at.Unix(), FinishedAt: at.Unix(), Error: clip(errText, maxResultError)})
+}
+
+func TestWhatACommandChangedIsNotHiddenByAnEarlierRead(t *testing.T) {
+	ask := hostexectest.SharedAnswer(t)
+	e := newEnv(t)
+	st := e.link(ScopeMaintain)
+	_ = ask()
+	e.svc.process(t.Context(), st, e.site.signedCommand(e.site.key, vectorKid, st.ServerID, ulid(1), KindContainerStop,
+		map[string]any{"container": "shop-web"}, e.clock().Add(10*time.Minute)))
+	if len(e.host.called()) != 1 {
+		t.Fatal("the command was not run")
+	}
+	if got := ask(); got != "2" {
+		t.Fatalf("asked after it: the answer of run %s", got)
+	}
 }

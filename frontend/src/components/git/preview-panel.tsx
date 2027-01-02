@@ -16,18 +16,20 @@ import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { gitStyle, type GitTone } from "@/lib/git-status"
 import type {
-  FileContent,
   GitChangedFile,
   GitCommit,
   GitCommitDetail,
   GitComparison,
   GitResult,
   GitStash,
+  GitStatus,
 } from "@/lib/types"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
+import { useReadSession } from "@/hooks/use-auth"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { GraphPanel } from "@/components/git/graph-panel"
 import { FilePreview } from "@/components/git/file-preview"
+import type { GitFileDraft, GitFileDrafts } from "@/components/git/file-drafts"
 import { DiffView } from "@/components/diff-view"
 import type { GitRun } from "@/components/git/run"
 import { PreviewHeader } from "@/components/git/preview-header"
@@ -43,7 +45,8 @@ import { BlamePreview, RecoveryPreview, CommitSignature } from "@/components/git
 import { SourceBranch, SourceCommit, SourceMerge } from "@/components/git/glyphs"
 import { AuthorMark } from "@/components/git/marks"
 import { RefTags } from "@/components/git/ref-tags"
-import { stashPlace } from "@/components/git/stash-place"
+import { currentCheckout } from "@/components/git/change-target"
+import { applyStash, stashDiff, stashPlace } from "@/components/git/stash-place"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { rowChosen } from "@/components/row-list"
@@ -79,17 +82,16 @@ export type GitPreview =
   | { kind: "workflow"; id: number }
 
 /** What every preview gets from the workspace. */
-export type GitFileDraft = { content: string; original: FileContent; reviewing?: boolean }
-
 export type PreviewContext = {
-  fileDrafts?: Record<string, GitFileDraft>
-  onFileDraft?: (path: string, draft?: GitFileDraft) => void
+  fileDrafts: GitFileDrafts
+  onFileDraft: (path: string, update: (current?: GitFileDraft) => GitFileDraft | undefined) => void
   repoPath: string
   branch: string
   canWrite: boolean
   canControl: boolean
   canDestruct: boolean
   canAdmin?: boolean
+  status: PollState<GitStatus>
   busy?: string
   run: GitRun
   confirm: (req: ConfirmRequest) => void
@@ -567,14 +569,15 @@ function StashPreview({
   ctx: PreviewContext
   onClose: () => void
 }) {
+  const session = useReadSession()
   const diff = usePoll(
-    (signal) =>
-      get<{ diff: string }>("/git/stash/diff", { path: ctx.repoPath, index: stash.index }, signal),
+    (signal) => stashDiff(ctx.repoPath, stash, signal),
     0,
     [ctx.repoPath, stash.sha],
+    { remember: false },
   )
-  const q = { path: ctx.repoPath }
-  const place = () => stashPlace(ctx.repoPath, stash)
+  const waiting = !!ctx.busy || diff.loading || !!diff.error || typeof diff.data?.diff !== "string"
+  const cannotApply = waiting || !currentCheckout(ctx.repoPath, ctx.status)
   const verbs: Verb[] = []
   if (ctx.canControl) {
     verbs.push({
@@ -582,12 +585,10 @@ function StashPreview({
       label: "Apply",
       icon: CornerUpLeft,
       inline: true,
-      disabled: !!ctx.busy,
+      disabled: cannotApply,
       run: () =>
         void ctx
-          .run("Stash applied", async () =>
-            post<GitResult>("/git/stash/apply", { index: await place(), pop: false }, { query: q }),
-          )
+          .run("Stash applied", () => applyStash(ctx.repoPath, ctx.status, session, stash, "apply"))
           .then(onClose)
           .catch(() => undefined),
     })
@@ -596,12 +597,10 @@ function StashPreview({
       label: "Pop",
       icon: RotateCounterClockwise,
       inline: true,
-      disabled: !!ctx.busy,
+      disabled: cannotApply,
       run: () =>
         void ctx
-          .run("Stash popped", async () =>
-            post<GitResult>("/git/stash/apply", { index: await place(), pop: true }, { query: q }),
-          )
+          .run("Stash popped", () => applyStash(ctx.repoPath, ctx.status, session, stash, "pop"))
           .then(onClose)
           .catch(() => undefined),
     })
@@ -612,21 +611,30 @@ function StashPreview({
       label: "Drop",
       icon: Cross,
       danger: true,
-      disabled: !!ctx.busy,
+      disabled: waiting,
       run: () =>
         ctx.confirm({
-          title: `Drop stash ${stash.index}`,
+          title: "Drop stash",
+          restsOn: diff,
           confirmLabel: "Drop",
           subject: {
             mark: <SourceCommit className="size-5 text-muted-foreground" />,
-            name: `stash@{${stash.index}}`,
+            name: stash.sha.slice(0, 12),
             facts: <span className="truncate">{stash.message}</span>,
           },
           description: (
             <p>“{stash.message}” is thrown away. The changes it holds are not recoverable.</p>
           ),
           action: async (c) => {
-            await post("/git/stash/drop", { index: await place() }, { confirm: c, query: q })
+            const index = await stashPlace(ctx.repoPath, stash, session)
+            await post(
+              "/git/stash/drop",
+              { index },
+              {
+                confirm: c,
+                query: { path: ctx.repoPath, sha: stash.sha },
+              },
+            )
             ctx.onChanged()
             onClose()
           },
@@ -640,7 +648,7 @@ function StashPreview({
         title={stash.message}
         subtitle={
           <>
-            stash {stash.index}
+            stash {stash.sha.slice(0, 12)}
             {stash.branch ? ` · on ${stash.branch}` : ""}
             {stash.at ? ` · ${relativeTime(stash.at)}` : ""}
           </>
@@ -657,7 +665,7 @@ function StashPreview({
           <VerbBar verbs={verbs} />
         </div>
       )}
-      {diff.error && <ErrorState error={diff.error} className="m-3" />}
+      {diff.error && <ErrorState error={diff.error} onRetry={diff.refresh} className="m-3" />}
       {diff.loading && !diff.data && <LoadingRows className="p-3" rows={6} />}
       {diff.data && (
         <DiffView

@@ -13,6 +13,7 @@ export const certs = [
     expiring: true,
     selfSigned: false,
     source: "certbot",
+    fingerprint: "AA:01",
     usedBy: ["app.example.com"],
   },
   {
@@ -27,6 +28,7 @@ export const certs = [
     expiring: false,
     selfSigned: false,
     source: "imported",
+    fingerprint: "BB:02",
     usedBy: [],
   },
 ]
@@ -48,6 +50,7 @@ export function stagingCertificate(overrides: Record<string, unknown> = {}) {
     expiring: false,
     selfSigned: false,
     source: "certbot",
+    fingerprint: "CC:03",
     usedBy: ["test.example.com"],
     staging: true,
     ...overrides,
@@ -64,6 +67,7 @@ export function certbotLineage(overrides: Record<string, unknown> = {}) {
     daysLeft: 29,
     valid: true,
     certPath: "/etc/letsencrypt/live/app.example.com/fullchain.pem",
+    fingerprint: "AA:01",
     authenticator: "nginx",
     installer: "nginx",
     ...overrides,

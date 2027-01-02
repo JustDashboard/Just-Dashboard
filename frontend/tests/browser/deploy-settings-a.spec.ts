@@ -1365,7 +1365,7 @@ test.describe("Danger zone", () => {
       })
     })
     let reads = 0
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() === "GET") reads += 1
       await route.fallback()
     })

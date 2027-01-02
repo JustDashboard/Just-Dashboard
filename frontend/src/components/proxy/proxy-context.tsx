@@ -116,7 +116,7 @@ export function engineUnit(status: ProxyStatus | undefined): string | undefined 
 export function useProxyStatusRead(
   every: number,
   enabled = true,
-  scope: "shared" | "fresh" = "shared",
+  scope: "shared" | "layout" | "fresh" = "shared",
 ) {
   return usePoll(
     (signal) => reading(get<ProxyStatus>("/proxy/status", undefined, signal)),
@@ -124,7 +124,9 @@ export function useProxyStatusRead(
     [],
     // A migration recheck must wait for its own answer, even if the rail
     // has just read the status or is holding the last one through an error.
-    scope === "shared" ? { key: "/proxy/status", enabled } : { enabled, remember: false },
+    scope === "fresh"
+      ? { enabled, remember: false }
+      : { key: "/proxy/status", enabled, retainOnChange: scope === "layout" },
   )
 }
 

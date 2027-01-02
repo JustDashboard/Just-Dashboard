@@ -5,7 +5,7 @@ import { Pencil, Shield, ShieldCheck, Trash } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Explain } from "@/components/explain"
 import { Segments } from "@/components/segments"
-import { Disclosure, Field, OptionRow } from "@/components/form"
+import { Disclosure, Field, FormNote, OptionRow } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -15,16 +15,25 @@ import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { SearchInput } from "@/components/search-input"
 import { ACCESS_ROW, useAccount } from "@/components/system-users/account-page"
-import { groupGrant } from "@/components/system-users/access"
+import { groupGrant, sudoScope } from "@/components/system-users/access"
 import { GroupWord, groupProduct } from "@/components/system-users/marks"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { useReadSession } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import { answers } from "@/lib/answers"
 import { del, get, patch, put } from "@/lib/api"
-import type { SystemUser } from "@/lib/types"
 import { reapply } from "@/lib/current-row"
+import { writes } from "@/lib/in-turn"
 import { notify } from "@/lib/toast"
-import type { AccountSudo, RootRoute, SudoLevel, SudoRule, SystemGroup } from "@/lib/types"
+import type {
+  AccountSudo,
+  RootRoute,
+  SudoLevel,
+  SudoRule,
+  SystemGroup,
+  SystemUser,
+} from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /**
@@ -34,22 +43,25 @@ import { cn } from "@/lib/utils"
  * once, and an operator changing one is changing the other.
  */
 export function RootPanel() {
+  const session = useReadSession()
   const { user, path, readOnly, refresh, query, fresh, answered } = useAccount()
   const { confirm, dialog } = useConfirm()
   const [editingGroups, setEditingGroups] = useState(false)
-  const {
-    data,
-    refresh: refreshSudo,
-    fresh: freshSudo,
-  } = usePoll(
+  const [saving, setSaving] = useState<"commands" | "level">()
+  const [review, setReview] = useState<{ asked?: number }>()
+  const sudo = usePoll(
     (signal) => get<AccountSudo>(`${path}/sudo`, undefined, signal),
     0,
-    [path, user.groups.join(",")],
+    [path, user.uid, user.groups.join(",")],
     // The level and its commands are written together, from what stands here.
     { remember: false },
   )
+  const { data } = sudo
+  const scope = data && sudoScope(user, data)
+  const waiting = !answered || sudo.loading || !!sudo.error || !!saving
+  const disabled = waiting || !!review
   const changed = () => {
-    refreshSudo()
+    sudo.refresh()
     refresh()
   }
   const leaveGroup = (group: string) =>
@@ -83,13 +95,34 @@ export function RootPanel() {
     })
 
   const setLevel = async (level: SudoLevel, commands?: string[]) => {
+    if (disabled || !data) return false
+    setSaving(commands ? "commands" : "level")
     try {
-      const named = commands ?? (await freshSudo()).managed.commands ?? []
-      await put(`${path}/sudo`, { level, commands: named }, { query })
+      // Check even a just-read rule. Taking the commands from a grant that has since been
+      // removed would turn a password change on a limited rule into unrestricted access.
+      const [account, current] = await writes.inTurn(
+        [path],
+        (signal) =>
+          Promise.all([
+            get<SystemUser>(path, undefined, signal),
+            get<AccountSudo>(`${path}/sudo`, undefined, signal),
+          ]),
+        { session, mark: answers.mark },
+      )
+      if (sudoScope(account, current) !== scope) {
+        setReview({ asked: sudo.asked })
+        changed()
+        throw new Error("The account or its sudo rule changed. Review it before trying again.")
+      }
+      await put(`${path}/sudo`, { level, commands: commands ?? data.managed.commands }, { query })
       notify.success(level === "none" ? "This account's own rule was removed" : "sudo rule written")
       changed()
+      return true
     } catch (err) {
       notify.error("sudo was not changed", err)
+      return false
+    } finally {
+      setSaving(undefined)
     }
   }
 
@@ -118,13 +151,34 @@ export function RootPanel() {
             ))}
           </RowList>
         )}
-        {!isRoot && !readOnly && data && (
+        {!isRoot && !readOnly && sudo.error && (
+          <ErrorState what="the sudo rule" error={sudo.error} onRetry={sudo.refresh} />
+        )}
+        {!isRoot && !readOnly && data && scope && (
           <div className="space-y-3 px-5 pt-2 pb-5">
+            {review && (
+              <div className="space-y-2">
+                <FormNote tone="warning" role="status">
+                  The account or its sudo rule changed. Review the current rule before continuing.
+                  {data.managed.level === "none" &&
+                    " Either password choice now grants every command."}
+                </FormNote>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={waiting || sudo.asked === review.asked}
+                  onClick={() => setReview(undefined)}
+                >
+                  I have read it
+                </Button>
+              </div>
+            )}
             <Field label="This account's own rule">
               <Segments
                 activation="manual"
                 label="This account's own sudo rule"
                 scrollable
+                disabled={disabled}
                 value={data.managed.level}
                 onChange={(level) => void setLevel(level)}
                 options={[
@@ -136,7 +190,10 @@ export function RootPanel() {
             </Field>
             {data.managed.level !== "none" && (
               <CommandsFold
+                scope={scope}
                 commands={data.managed.commands}
+                disabled={disabled}
+                pending={saving === "commands"}
                 onSave={(commands) => setLevel(data.managed.level, commands)}
               />
             )}
@@ -272,14 +329,21 @@ function RootRouteRow({
 }
 
 function CommandsFold({
+  scope,
   commands,
+  disabled,
+  pending,
   onSave,
 }: {
+  scope: string
   commands: string[]
-  onSave: (commands: string[]) => Promise<void>
+  disabled: boolean
+  pending: boolean
+  onSave: (commands: string[]) => Promise<boolean>
 }) {
-  const [text, setText] = useState(commands.join("\n"))
-  const [busy, setBusy] = useState(false)
+  const [edit, setEdit] = useState<{ scope: string; text: string }>()
+  const changed = !!edit && edit.scope !== scope
+  const text = edit?.text ?? commands.join("\n")
   const list = text
     .split("\n")
     .map((line) => line.trim())
@@ -291,9 +355,15 @@ function CommandsFold({
       facts={commands.length > 0 ? `${commands.length} named` : "Everything"}
     >
       <div className="space-y-2 pt-2">
+        {changed && (
+          <FormNote tone="warning" role="status">
+            The sudo rule changed. It now allows {commands.join(", ") || "every command"}.
+          </FormNote>
+        )}
         <Textarea
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          disabled={disabled || changed}
+          onChange={(e) => setEdit({ scope, text: e.target.value })}
           rows={3}
           className="font-mono text-xs"
           placeholder="/usr/bin/systemctl restart nginx"
@@ -301,15 +371,19 @@ function CommandsFold({
         <Button
           size="xs"
           variant="outline"
-          pending={busy}
+          disabled={disabled || changed}
+          pending={pending}
           onClick={async () => {
-            setBusy(true)
-            await onSave(list)
-            setBusy(false)
+            if (await onSave(list)) setEdit(undefined)
           }}
         >
           Save
         </Button>
+        {changed && (
+          <Button size="xs" variant="outline" onClick={() => setEdit(undefined)}>
+            Use current commands
+          </Button>
+        )}
       </div>
     </Disclosure>
   )

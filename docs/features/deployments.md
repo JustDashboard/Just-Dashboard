@@ -39,6 +39,10 @@ On a project’s **Overview**, choose **Desktop** or **Phone** to check how the 
 remembers this choice for each environment. **Open site** takes you to the site even if the
 preview cannot load.
 
+Before merging a pull request from **Overview**, check its repository, target branch and commit.
+If any of them changed, the dashboard stops the merge and refreshes the list. Cancel the dialog
+and review the updated request.
+
 On **New project → Stacks**, compare presets by service count, memory and disk. Select one to see
 its services and limitations, then expand **Service details and pinned images** to inspect the
 versions. Expand **HTTPS addresses** under the domain to check each app's address before continuing.
@@ -54,6 +58,11 @@ Open **Setup → Details** to review completed steps.
 - Canary releases: a new release takes a share of the requests beside the live one, read side by side, and is removed if it does worse or promoted when it does not
 - Skew protection: a visitor stays on the release that first answered them for the warm window after a cutover, so a page loaded before it never asks the new release for scripts it does not have
 - A staging environment on its own branch, promoted to production as the exact image it ran, with no rebuild
+- When you promote from staging, **Continue** keeps the release you chose for review even if a newer one arrives.
+- If a link points to a staging environment that is gone, choose **Check again** or **Open production**. Production commands stay hidden until you switch.
+- Before rollback, review the current release's public domains. **Domains not confirmed**
+  means the dashboard could not verify the full list. Rolling back restores the selected
+  release's own domain settings.
 - Migrations rehearsed on a throwaway copy of the database, restored from its backup, before production
 - Real recent requests replayed against a new release before traffic moves, so a page it broke stops it
 - Open a release comparison from Deployments or a run and share a link to the same two releases, even after another goes live
@@ -90,9 +99,11 @@ Open **Setup → Details** to review completed steps.
 - A Compose stack's other services at addresses of their own: a domain that names a service is sent to it, with the certificate, the password and every other rule of the deployment's domains
 - Edge rules per deployment: block, answer or redirect by path, method, user agent or address, a rate limit per visitor, and CrowdSec's bans refused at the route
 - Sign-in in front of an app or only its previews through Authelia, Authentik or oauth2-proxy
-- In **Settings → Domains**, edit a maintenance or error page and inspect a second response without
-  losing the first draft while you stay on the page. Choose **Reset draft** and confirm **Discard**
-  to restore the saved version of the selected response.
+- In **Settings → Domains**, **Cancel** keeps your maintenance or error page draft in memory
+  while the project stays open. Links within the project keep the draft even when a dashboard
+  update is ready to load. Switch between Production and Staging with the arrow keys
+  and reopen the same response to resume each environment's draft. **Reset draft** and
+  **Discard** restore the saved version of that response alone.
 - Apps that exist only on your tailnet, opened only by the Tailscale logins and tags you list, with no public domain, no sign-in server and no certificate to order
 
 ## Variables and secrets
@@ -101,6 +112,9 @@ Open **Setup → Details** to review completed steps.
   **Deployments → Shared variables** for server-wide values. A shared variable's
   copy button always copies its reference. To copy the value, an administrator chooses **Reveal value**
   from the row menu, then **Copy value** from the same menu. The dashboard audits the reveal.
+- When you save migration rehearsal, image scanning, rollback or preview database settings, the
+  dashboard checks the policy again. If it changed or the check couldn’t confirm the current
+  terms, your edits stay in place for review.
 - In **Settings → Variables** on supported phones, Back keeps an unsaved environment variable in
   this tab's memory. Reopen **Add variable** or edit the same variable to resume with any secret
   masked. **Cancel** discards the draft.

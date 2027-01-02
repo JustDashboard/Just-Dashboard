@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test"
 import { NO_SHARED_ANSWER } from "./poll-share"
-import { afterFailure, earliest, inHand, leavesOpen, markOf, noteMark } from "./poll-reading"
+import {
+  afterFailure,
+  earliest,
+  inHand,
+  leavesOpen,
+  markOf,
+  noteMark,
+  stillCurrent,
+} from "./poll-reading"
 import { sharedReading } from "./use-poll"
 
 const down = { status: 502, message: "bad gateway" }
@@ -18,6 +26,16 @@ test("a failure is no answer to a reading that only stands on what was remembere
 test("a refusal is an answer, and takes what was remembered with it", () => {
   const { data, lastSuccess, answered } = afterFailure(remembered, refused)
   expect({ data, lastSuccess, answered }).toEqual({ answered: true })
+})
+
+test("a transient failure does not detach a remembered answer from its inputs", () => {
+  const input = { current: true }
+  const next = afterFailure({ ...remembered, receipts: [input] }, down)
+  input.current = false
+  expect(stillCurrent(next)).toBe(false)
+  expect(
+    sharedReading(NO_SHARED_ANSWER, { data: ["old"], at: 1, receipts: [input] }).data,
+  ).toBeUndefined()
 })
 
 test("what the dashboard says of an outage in its own words is an answer too", () => {
@@ -42,10 +60,13 @@ test("a question is left open by silence, a proxy, the limiter and half an answe
   expect(leavesOpen(refused)).toBe(false)
 })
 
-test("an answer of the poll's own stays beside the failure, and one with nothing says why", () => {
+test("a poll keeps its own reading through an outage but never after loss of access or removal", () => {
   const own = { data: ["new"], lastSuccess: 2000, answered: true }
   expect(afterFailure(own, down)).toMatchObject({ data: ["new"], answered: true })
-  expect(afterFailure(own, refused)).toMatchObject({ data: ["new"], answered: true })
+  for (const status of [401, 403, 404, 410]) {
+    const error = Object.assign(new Error("Gone"), { status })
+    expect(afterFailure(own, error)).toEqual({ error, answered: true })
+  }
   const first = afterFailure({ answered: false }, down)
   expect(first.data).toBeUndefined()
   expect(first.answered).toBe(true)

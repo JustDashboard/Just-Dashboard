@@ -50,7 +50,7 @@ export function ProviderPage() {
 export function FleetPage({ scope }: { scope?: string }) {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const inventory = useVMInventory(true, scope)
+  const inventory = useVMInventory(true, { provider: scope })
   const operations = useVMJobs(admin)
   const [view, setView] = useDetailTab(VIEWS)
   const stateKey = scope ? `vms.provider.${scope}` : "vms.fleet"
@@ -59,7 +59,7 @@ export function FleetPage({ scope }: { scope?: string }) {
   // Provider pages poll only their manager. Drop an older fleet answer
   // after changing a guest or replacing a cloud connection on this page.
   const refreshInventory = () => {
-    if (scope) sharedPoll("/vms").clear()
+    if (scope) sharedPoll("/vms").invalidate("change")
     inventory.refresh()
   }
   const controls = useVMControls(refreshInventory)

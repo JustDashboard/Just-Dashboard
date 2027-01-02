@@ -176,7 +176,8 @@ const CASES: Case[] = [
     name: "how long sockets are kept is saved with the interval set since",
     mock: (page) => mockNetwork(page, [], { overrides: { "/network/flows/": flowReport } }),
     path: "/network/flows",
-    drawn: (page) => page.getByRole("button", { name: "More recorder actions" }),
+    // The menu is present during loading. Leave only once there is a report to remember.
+    drawn: (page) => page.getByRole("button", { name: "Start recording" }),
     read: "/network/flows/",
     change: ({ settings }) => {
       settings.intervalSeconds = 300
@@ -266,7 +267,12 @@ const PAIRS: {
   },
   {
     name: "a forward that is given another target and switched off keeps the new target",
-    mock: (page) => mockNetwork(page, [], { overrides }),
+    mock: async (page) => {
+      await mockNetwork(page, [], { overrides })
+      await page.route("**/api/v1/network/gateway/preview", (route) =>
+        json(route, { valid: true, impacts: [], flows: [] }),
+      )
+    },
     path: "/network/gateway",
     read: "/network/gateway",
     keep: ({ forwards }, body) => Object.assign(forwards[0], body),

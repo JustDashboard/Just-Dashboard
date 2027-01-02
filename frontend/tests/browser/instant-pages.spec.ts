@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "@playwright/test"
 import { PAGES } from "../../scripts/page-loads-pages"
-import { FRESH_MS } from "../../src/lib/answers"
+import { ANSWERS_CHANNEL, FRESH_MS } from "../../src/lib/answers"
 import { readsOf } from "../../src/lib/read-ahead"
 import { READS } from "../../src/lib/read-ahead-pages"
 import { WAIT_AT_MOST_MS } from "../../src/lib/remembered"
+import { REST_MS } from "../../src/lib/routing/link-intent"
 import { GRACE_MS } from "../../src/lib/waiting-since"
-import { mockVolumes, VOLUMES } from "./docker-volumes-fixture"
+import { mockNetworks, NETWORKS } from "./docker-networks-fixture"
+import { mockVolumes, user, VOLUMES } from "./docker-volumes-fixture"
 import { holdRead, json, leave, open, slowly } from "./instant-fixture"
 import { mockGroups } from "./network-egress-fixture"
 
@@ -167,7 +169,13 @@ test("a refusal takes the page's remembered rows away", async ({ page }) => {
 
 test("a role that was lowered since is drawn nothing it was shown before", async ({ page }) => {
   const { list } = await mockList(page)
+  let places = 0
+  await page.route("**/api/v1/files/places", (route) => {
+    places++
+    return json(route, { colours: {}, bookmarks: [] })
+  })
   await openVolumes(page)
+  await slowly.poll(() => places).toBe(1)
   await link(page, "Networks").click()
   await slowly(page).toHaveURL(/\/docker\/networks$/)
 
@@ -184,11 +192,70 @@ test("a role that was lowered since is drawn nothing it was shown before", async
   // A request that was refused as signed out has the shell ask who is signed in.
   await page.evaluate(() => window.dispatchEvent(new Event("jd:authentication-lost")))
   await expect.poll(() => asked).toBe(1)
+  // SavedFolderColours owns this zero-interval shared poll for the lifetime of the shell.
+  await slowly.poll(() => places).toBe(2)
   list.hold()
   await link(page, "Volumes").click()
   await slowly(page).toHaveURL(/\/docker\/volumes$/)
   await expect(bones(page).first()).toBeVisible()
   await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+})
+
+const nextAccount = {
+  ...user,
+  capabilities: ["read"],
+  user: { ...user.user, id: 2, role: "readonly", username: "second", displayName: "Second" },
+}
+
+async function changeSessionElsewhere(page: Page) {
+  await page.evaluate((name) => {
+    const channel = new BroadcastChannel(name)
+    channel.postMessage({ forgotten: true })
+    channel.close()
+  }, ANSWERS_CHANNEL)
+}
+
+test("a Hub sign-in hides the previous account until a fresh session and page answer arrive", async ({
+  page,
+}) => {
+  const { list } = await mockList(page)
+  await page.goto("/docker/volumes")
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  const session = Promise.withResolvers<void>()
+  let asked = 0
+  await page.route("**/api/v1/auth/session", async (route) => {
+    asked++
+    await session.promise
+    await json(route, nextAccount)
+  })
+  const answer = list.hold()
+  list.volumes = VOLUMES.slice(1)
+  await changeSessionElsewhere(page)
+  await slowly.poll(() => asked).toBe(1)
+  await expect(row(page, VOLUMES[0].name)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /account menu$/ })).toHaveCount(0)
+  session.resolve()
+  await slowly(page.getByRole("button", { name: /^Second, .*account menu$/ })).toBeVisible()
+  await slowly(bones(page).first()).toBeVisible()
+  await expect(row(page, VOLUMES[0].name)).toHaveCount(0)
+  answer()
+  await slowly(row(page, VOLUMES[1].name)).toBeVisible()
+  expect(asked).toBe(1)
+})
+
+test("signing out elsewhere clears the workspace without carrying its address into login", async ({
+  page,
+}) => {
+  await mockList(page)
+  await page.goto("/docker/volumes")
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  await page.route("**/api/v1/auth/session", (route) =>
+    json(route, { error: { code: "unauthorized", message: "Sign in" } }, 401),
+  )
+  await changeSessionElsewhere(page)
+  await slowly(page).toHaveURL(/\/login$/)
+  await expect(page.getByLabel("Username")).toBeVisible()
+  await expect(row(page, VOLUMES[0].name)).toHaveCount(0)
 })
 
 test("signing out forgets what the last account was shown", async ({ page }) => {
@@ -508,16 +575,38 @@ test("a daemon that was stopped the last time is not called unreachable before i
 })
 
 test("a page's data is on its way before its link has been pressed", async ({ page }) => {
+  await mockNetworks(page)
+  await page.route(LIST, (route) => json(route, VOLUMES))
+  const answer = await holdRead(page, "/docker/networks/", NETWORKS)
+  let asked = 0
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/docker/networks/") asked++
+  })
+  await page.goto("/docker/volumes")
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  expect(asked).toBe(0)
+  await link(page, "Networks").hover()
+  await slowly.poll(() => asked).toBe(1)
+  await link(page, "Networks").click()
+  await slowly(bones(page).first()).toBeVisible()
+  // The page is open and asking, and waits for the answer that was already coming.
+  answer()
+  await slowly(page.getByRole("link", { name: "old-staging", exact: true })).toBeVisible()
+  expect(asked).toBe(1)
+})
+
+test("hovering over Volumes leaves disk accounting for the visit", async ({ page }) => {
   const { list } = await mockList(page)
   await page.goto("/docker/networks")
   await slowly(link(page, "Volumes")).toBeVisible()
   expect(list.asked).toBe(0)
   const answer = list.hold()
   await link(page, "Volumes").hover()
-  await slowly.poll(() => list.asked).toBe(1)
+  await page.waitForTimeout(REST_MS + 150)
+  expect(list.asked).toBe(0)
   await link(page, "Volumes").click()
+  await slowly.poll(() => list.asked).toBe(1)
   await slowly(bones(page).first()).toBeVisible()
-  // The page is open and asking, and waits for the answer that was already coming.
   answer()
   await expect(row(page, VOLUMES[0].name)).toBeVisible()
   expect(list.asked).toBe(1)
@@ -540,6 +629,42 @@ test("a page that is loaded asks for its data together with the session", async 
   answer()
   await slowly(row(page, VOLUMES[0].name)).toBeVisible()
   expect(list.asked).toBe(1)
+})
+
+test("a preload that arrived before hydration belongs only to its original session attempt", async ({
+  page,
+}) => {
+  await mockVolumes(page)
+  const preloaded = Promise.withResolvers<void>()
+  const current = Promise.withResolvers<void>()
+  let sessions = 0
+  let reads = 0
+  await page.route("**/api/v1/auth/session", (route) =>
+    ++sessions === 1
+      ? route.fulfill({ status: 502, body: "Bad Gateway" })
+      : json(route, nextAccount),
+  )
+  await page.route(LIST, async (route) => {
+    if (++reads === 1) {
+      await json(route, VOLUMES)
+      preloaded.resolve()
+      return
+    }
+    await current.promise
+    await json(route, VOLUMES.slice(1))
+  })
+  // Hold the app's code until the original document has already received the privileged list.
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await preloaded.promise
+    await route.continue()
+  })
+  await page.goto("/docker/volumes")
+  await slowly.poll(() => reads).toBe(2)
+  await expect(page.getByRole("button", { name: /^Second, .*account menu$/ })).toBeVisible()
+  await expect(row(page, VOLUMES[0].name)).toHaveCount(0)
+  current.resolve()
+  await slowly(row(page, VOLUMES[1].name)).toBeVisible()
+  expect(sessions).toBe(2)
 })
 
 /** Whether a page is the one a line of the list is about. */

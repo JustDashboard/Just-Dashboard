@@ -2662,6 +2662,9 @@
       },
       "api.pullRequestMergeRequest": {
         "properties": {
+          "base": {
+            "type": "string"
+          },
           "deleteBranch": {
             "type": "boolean"
           },
@@ -2669,6 +2672,9 @@
             "type": "string"
           },
           "method": {
+            "type": "string"
+          },
+          "repository": {
             "type": "string"
           }
         },
@@ -22180,6 +22186,7 @@
         }
       ],
       "post": {
+        "description": "Send the optional X-JD-Expected-Window-Id header with canary.id from the canary read to act only on that trial. A replacement answers 409 canary_changed.",
         "operationId": "deploymentCanaryAbort",
         "responses": {
           "202": {
@@ -22238,6 +22245,7 @@
         }
       ],
       "post": {
+        "description": "Send the optional X-JD-Expected-Window-Id header with canary.id from the canary read to act only on that trial. A replacement answers 409 canary_changed.",
         "operationId": "deploymentCanaryPromote",
         "responses": {
           "202": {
@@ -24173,6 +24181,7 @@
         }
       ],
       "post": {
+        "description": "Send the optional X-JD-Expected-Window-Id header with watch.id from the rollback-watch read to act only on that window. A replacement answers 409 rollback_watch_changed.",
         "operationId": "deploymentKeepRelease",
         "responses": {
           "200": {
@@ -24231,7 +24240,7 @@
         }
       ],
       "post": {
-        "description": "Destructive, as a rollback from the release list is.",
+        "description": "Destructive, as a rollback from the release list is. Send the optional X-JD-Expected-Window-Id header with watch.id from the rollback-watch read to act only on that window. A replacement answers 409 rollback_watch_changed.",
         "operationId": "deploymentInstantRollback",
         "responses": {
           "202": {
@@ -27345,6 +27354,7 @@
         }
       ],
       "post": {
+        "description": "Send the reviewed repository URL (https://github.com/owner/name), base branch, full headSha and method (merge, squash or rebase). A changed target returns 409 pull_request_changed and needs a new review.",
         "operationId": "deploymentPullRequestMerge",
         "requestBody": {
           "content": {
@@ -30319,7 +30329,7 @@
   ],
   "tags": [
     {
-      "description": "Every deployment: the list, one deployment's record, its runs and readings, archiving and removal, and the legacy project routes.",
+      "description": "Every deployment: the list, one deployment's record, its runs and readings, archiving and removal, and the legacy project routes. GET /deploy/ (legacy and archived lists) and GET /deploy/{id} include the project record's lastRun.log by default, even when empty. Pass log=false to omit that field when polling. The fleet view is unchanged.",
       "name": "fleet"
     },
     {

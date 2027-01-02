@@ -1,16 +1,19 @@
 "use client"
 
 import { useState } from "react"
+import { answers } from "@/lib/answers"
 import { put } from "@/lib/api"
 import { parseMaskedColumns } from "@/lib/pull-requests"
 import { notify } from "@/lib/toast"
 import type { DeploymentDatabaseLink, PreviewBranchMode, PreviewBranchPolicy } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import type { PollState } from "@/hooks/use-poll"
 import { Field, FieldRow, FormNote } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { useSettingDraft } from "@/components/deploy/settings/use-configuration"
+import { freshPolicy } from "@/components/deploy/settings/fresh-policy"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 
 type BranchDraft = Record<string, { mode: PreviewBranchMode; columns: string }>
@@ -50,22 +53,20 @@ export function PreviewBranchesForm({
   projectId,
   environmentId,
   links,
-  from,
-  onSaved,
+  read,
 }: {
   projectId: number
   environmentId: number
   links: DeploymentDatabaseLink[]
-  /** The answer the links are from, as their poll handed it out. */
-  from: DeploymentDatabaseLink[] | undefined
-  onSaved: () => void
+  /** The poll the links are from, before filtering to this plan's dependencies. */
+  read: Pick<PollState<DeploymentDatabaseLink[]>, "data" | "refresh">
 }) {
   const { can } = useAuth()
   const canEdit = can("system.admin")
   const draft = useSettingDraft(
     `deploy.${projectId}.settings.preview-branches`,
     draftOf(links),
-    from,
+    read.data,
   )
   const { value, saved } = draft
   const [error, setError] = useState<string>()
@@ -96,17 +97,25 @@ export function PreviewBranchesForm({
     try {
       await draft.send(
         async (landed) => {
+          const session = answers.session()
           let now = saved
           let went = saved
+          const path = `/deploy/${projectId}/environments/${environmentId}/database-links`
           for (const { connectionId } of changed) {
             const entry = value[connectionId]
-            const previews = await put<PreviewBranchPolicy>(
-              `/deploy/${projectId}/environments/${environmentId}/database-links/${connectionId}/previews`,
-              {
-                mode: entry.mode,
-                maskedColumns: entry.mode === "masked" ? parseMaskedColumns(entry.columns) : [],
+            await freshPolicy<DeploymentDatabaseLink[]>(
+              path,
+              saved[connectionId],
+              (current) => {
+                const link = current.find((one) => one.connectionId === connectionId)
+                return link && entryOf(link.previews)
               },
+              { session },
             )
+            const previews = await put<PreviewBranchPolicy>(`${path}/${connectionId}/previews`, {
+              mode: entry.mode,
+              maskedColumns: entry.mode === "masked" ? parseMaskedColumns(entry.columns) : [],
+            })
             // One by one: the next may be refused, and what was typed for it stays.
             now = { ...now, [connectionId]: entryOf(previews) }
             went = { ...went, [connectionId]: entry }
@@ -123,7 +132,7 @@ export function PreviewBranchesForm({
       return false
     } finally {
       // Refused as well: those before the refused one are saved.
-      onSaved()
+      read.refresh()
     }
   }
 

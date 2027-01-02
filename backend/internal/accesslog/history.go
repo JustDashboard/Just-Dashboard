@@ -301,7 +301,7 @@ func cacheKey(route string, f Filter, now time.Time) string {
 	}
 	status := append([]int(nil), f.Status...)
 	sort.Ints(status)
-	return fmt.Sprintf("%s\x00%d|%d|%q|%q|%v|%q|%q|%q|%q|%q|%q|%g|%g|%t|%q|%d",
+	return fmt.Sprintf("%s\x00%d|%d|%q|%q|%v|%q|%q|%q|%q|%q|%q|%g|%g|%t|%q|%d|%t",
 		route, round(f.Since), round(f.Until), sorted(f.Methods), sorted(f.Classes), status,
-		f.Path, f.Host, f.Client, f.Agent, f.Referer, f.Release, f.MinMs, f.MaxMs, f.PagesOnly, f.Who, f.Limit)
+		f.Path, f.Host, f.Client, f.Agent, f.Referer, f.Release, f.MinMs, f.MaxMs, f.PagesOnly, f.Who, f.Limit, f.FiguresOnly)
 }

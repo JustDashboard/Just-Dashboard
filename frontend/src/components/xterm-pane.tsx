@@ -31,7 +31,7 @@ import {
 import { notify } from "@/lib/toast"
 import { answers } from "@/lib/answers"
 import { wsUrl } from "@/lib/api"
-import { CODE_FONT, codeFontReady } from "@/lib/code-font"
+import { codeFont } from "@/lib/code-font"
 import { cn } from "@/lib/utils"
 import type { TerminalActivity } from "@/lib/types"
 import { actionFor, formatChord, useKeymap } from "@/lib/terminal/keymap"
@@ -190,11 +190,8 @@ function resolveTerminalTheme(): XtermTheme {
   if (!ctx) return TERMINAL_FALLBACK
 
   const read = (expr: string, fallback: string) => {
-    // A fresh probe for every token. Under reduced motion the root rule gives
-    // every element a 0.01ms transition, so one probe reused for each token
-    // was read on its way from the colour before: the ground came back as the
-    // foreground, and the terminal drew white for anyone who asks for less
-    // motion. A new element has no colour to move from.
+    // A fresh probe has no previous colour to transition from. Reading a
+    // reused probe between colours once made the terminal draw white.
     const probe = document.createElement("span")
     probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none"
     // A sentinel first: an expression the browser rejects outright (a typo in
@@ -649,6 +646,7 @@ export function XtermPane({
         { SearchAddon },
         { Unicode11Addon },
         { WebglAddon },
+        fontFamily,
       ] = await Promise.all([
         import("@xterm/xterm"),
         import("@xterm/addon-fit"),
@@ -656,19 +654,18 @@ export function XtermPane({
         import("@xterm/addon-search"),
         import("@xterm/addon-unicode11"),
         import("@xterm/addon-webgl"),
-        codeFontReady(),
+        codeFont(),
       ])
       await import("@xterm/xterm/css/xterm.css")
       if (disposed) return
 
       const s = settingsRef.current
       const term = new Terminal({
-        // Keep cell metrics deterministic. Browser defaults can resolve to a
-        // proportional fallback for symbols even when ordinary ASCII looks
+        // A browser can pick a proportional face for symbols even when ASCII looks
         // monospace, which leaves a TUI's logical cursor and painted glyphs
         // disagreeing. xterm clips fallbacks to the cell; customGlyphs draws
         // box and block structure to the complete cell boundary.
-        fontFamily: CODE_FONT,
+        fontFamily,
         fontSize: 14,
         lineHeight: 1,
         letterSpacing: 0,

@@ -662,6 +662,12 @@ func (s *Server) startCertbotJob(w http.ResponseWriter, r *http.Request, spec jo
 // success that had done what was asked. The lineages' serials, compared
 // before and after, tell the two apart whatever certbot's wording.
 func certbotJob(ctx context.Context, out jobs.Emitter, args []string, kept string) ([]string, error) {
+	return checkedCertbotJob(ctx, out, args, kept, nil)
+}
+
+// Check after the job has its turn and certbot is ready to run. A deployment
+// could have renewed the lineage while this job was waiting for it.
+func checkedCertbotJob(ctx context.Context, out jobs.Emitter, args []string, kept string, check func() error) ([]string, error) {
 	environment, err := proxysvc.CertbotEnvironment()
 	if err != nil {
 		return nil, err
@@ -671,6 +677,11 @@ func certbotJob(ctx context.Context, out jobs.Emitter, args []string, kept strin
 		return nil, err
 	}
 	before, beforeErr := proxysvc.CertbotSerials()
+	if check != nil {
+		if err := check(); err != nil {
+			return nil, err
+		}
+	}
 	code, err := out.RunCmd(cmd, append([]string{"certbot"}, args...))
 	if err != nil {
 		return nil, err
@@ -978,7 +989,12 @@ func (s *Server) handleRenewalHookRemove(w http.ResponseWriter, r *http.Request)
 }
 
 type revokeRequest struct {
-	Name string `json:"name"`
+	Name   string                      `json:"name"`
+	Expect *proxysvc.CertificateReview `json:"expect,omitempty"`
+}
+
+func certificateChanged() error {
+	return httpx.Err(http.StatusConflict, "certificate_changed", proxysvc.ErrCertificateChanged.Error())
 }
 
 // handleCertRevoke is irreversible in the way that matters: the authority
@@ -993,13 +1009,18 @@ func (s *Server) handleCertRevoke(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return httpx.Refused(err)
 	}
+	if err := s.modules.proxy.CheckLineage(req.Name, req.Expect); err != nil {
+		return certificateChanged()
+	}
 	httpx.SetAudit(r, "certificates.revoke", req.Name, map[string]any{"streamed": true})
 	return s.startCertbotJob(w, r, jobs.Spec{
 		Capability: auth.CapDestructive,
 		Kind:       "certbot.revoke", Title: "Revoking " + req.Name, Target: req.Name,
 		Timeout: 5 * time.Minute,
 	}, func(ctx context.Context, out jobs.Emitter) error {
-		_, err := certbotJob(ctx, out, args, "")
+		_, err := checkedCertbotJob(ctx, out, args, "", func() error {
+			return s.modules.proxy.CheckLineage(req.Name, req.Expect)
+		})
 		return err
 	})
 }
@@ -1010,6 +1031,15 @@ type certDeleteRequest struct {
 	Names []string `json:"names"`
 	// Force deletes a lineage an enabled site serves.
 	Force bool `json:"force"`
+	// Expect, if present, has one review per name in the same order.
+	Expect []proxysvc.CertificateReview `json:"expect,omitempty"`
+}
+
+func (req certDeleteRequest) review(i int) *proxysvc.CertificateReview {
+	if req.Expect == nil {
+		return nil
+	}
+	return &req.Expect[i]
 }
 
 // handleCertDelete runs certbot delete over lineages, which removes their
@@ -1024,12 +1054,18 @@ func (s *Server) handleCertDelete(w http.ResponseWriter, r *http.Request) error 
 	if len(req.Names) == 0 {
 		return httpx.BadRequest("names is required")
 	}
+	if req.Expect != nil && len(req.Expect) != len(req.Names) {
+		return httpx.BadRequest("expect must include one review per lineage")
+	}
 	runs := make([][]string, 0, len(req.Names))
 	var served []string
-	for _, name := range req.Names {
+	for i, name := range req.Names {
 		args, err := s.modules.proxy.DeleteArgs(name)
 		if err != nil {
 			return httpx.Refused(err)
+		}
+		if err := s.modules.proxy.CheckLineage(name, req.review(i)); err != nil {
+			return certificateChanged()
 		}
 		if err := s.modules.proxy.LineageInUse(name, req.Force); err != nil {
 			return certificateInUse(err)
@@ -1046,7 +1082,13 @@ func (s *Server) handleCertDelete(w http.ResponseWriter, r *http.Request) error 
 	}, func(ctx context.Context, out jobs.Emitter) error {
 		out.Status("certbot deletes the files and the renewal configuration and revokes nothing: a copy of the certificate elsewhere stays valid until it expires.")
 		for i, args := range runs {
-			if _, err := certbotJob(ctx, out, args, ""); err != nil {
+			if _, err := checkedCertbotJob(ctx, out, args, "", func() error {
+				name := req.Names[i]
+				if err := s.modules.proxy.CheckLineage(name, req.review(i)); err != nil {
+					return err
+				}
+				return s.modules.proxy.LineageInUse(name, req.Force)
+			}); err != nil {
 				return fmt.Errorf("%s: %w", req.Names[i], err)
 			}
 			out.Status("Deleted %s.", req.Names[i])
@@ -1066,9 +1108,17 @@ func (s *Server) handleImportedDelete(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
-	err = s.modules.proxy.DeleteImportedCertificate(name, force)
+	var req struct {
+		Expect *proxysvc.CertificateReview `json:"expect"`
+	}
+	if err := httpx.DecodeOptionalJSON(r, &req); err != nil {
+		return err
+	}
+	err = s.modules.proxy.DeleteReviewedImport(name, force, req.Expect)
 	var inUse *proxysvc.CertificateInUseError
 	switch {
+	case errors.Is(err, proxysvc.ErrCertificateChanged):
+		return certificateChanged()
 	case errors.As(err, &inUse):
 		return certificateInUse(err)
 	case errors.Is(err, proxysvc.ErrImportNotFound):
@@ -1087,7 +1137,8 @@ func (s *Server) handleImportedDelete(w http.ResponseWriter, r *http.Request) er
 // a Caddy that cannot be asked.
 func (s *Server) handleCaddyCertificateDelete(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
-		Path string `json:"path"`
+		Path   string                      `json:"path"`
+		Expect *proxysvc.CertificateReview `json:"expect,omitempty"`
 	}
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
@@ -1101,10 +1152,12 @@ func (s *Server) handleCaddyCertificateDelete(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		return httpx.Internal(err)
 	}
-	out, err := s.modules.proxy.DeleteCaddyCertificate(ctx, req.Path, released)
+	out, err := s.modules.proxy.DeleteReviewedCaddyCertificate(ctx, req.Path, released, req.Expect)
 	var inUse *proxysvc.CaddyCertificateInUseError
 	var problem *proxysvc.IngressProblem
 	switch {
+	case errors.Is(err, proxysvc.ErrCertificateChanged):
+		return certificateChanged()
 	case errors.As(err, &inUse):
 		labelled := make([]string, 0, len(inUse.Routes))
 		for _, route := range inUse.Routes {

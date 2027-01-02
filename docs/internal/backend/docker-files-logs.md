@@ -39,16 +39,58 @@ the two to the same answers (`frontend/src/lib/feed-pace-cases.json`). A slow vi
 latest pair and cannot block collection. Its stats sample takes writable sizes only when the disk
 cache already has them (`WithCachedSizes`) and never waits for a walk: every start, stop, removal and
 prune forgets the cache, and the wait would read as a feed gone quiet. No reader of the stream shows
-those sizes (the frontend's stats type has none, and Just Hub does not read the stream); the recorder
-and `GET /docker/containers/stats` keep waiting for them. The final unsubscribe cancels the sampler
-and drops the snapshot.
+those sizes (the frontend's stats type has none, and Just Hub does not read the stream).
+`GET /docker/containers/stats` can wait for the disk walk. The recorder measures writable layers
+separately, as described below. The final unsubscribe cancels the feed sampler and drops the snapshot.
 
 The full container and stack lists and the backup resource report use `WithInventorySnapshot`.
-Overlapping reads of all containers, including a feed cycle, share one running Engine list with at
+Overlapping reads of all containers marked `ReadToShow` (below), including a feed cycle, share one running Engine list with at
 most four concurrent inspections. The last reader leaving cancels that work, which also has a
-30-second deadline. The shared read keeps no completed result for a later request. Ownership and
-redaction apply to copies. Direct reads and mutation checks stay independent. Read-only database
-discovery can separately use `WithReadSnapshot` within one request.
+30-second deadline. A reader joins it only while nothing has overtaken it: one that arrives after an
+event, or after a change made here, starts its own. Ownership and redaction apply to copies. Mutation
+checks stay independent. Read-only database discovery can separately use `WithReadSnapshot` within
+one request.
+
+**The container listing is kept until the Engine reports a change** (`listing_cache.go`).
+`GET /containers/json` is the dearest question the dashboard asks: with the containerd image store the
+daemon reads every container's image manifests again for each listing, about half a processor-second
+for twenty-six containers, and every page here lists on a timer while the feed lists every two seconds.
+One unfiltered listing is kept while the event stream is connected, for fifteen seconds at most, and
+dropped by any event that could change a line of it (`changesListing`: a container's own events but
+not `exec_*`, `top` and the like; an image's, since a listing names the tag that is on it now; a
+network's) and by any change this client makes, once the Engine has answered it. That second rule is
+the client's HTTP transport (`engine_transport.go`), so a new mutation is covered without being told to,
+and `FollowCompose`, `RunCompose` and `RunComposeRelease` drop it when the compose process ends. A listing
+that was out when either came answers its own readers and is not kept. Nor is one asked for within a second
+of a network's join or leave, a pause or an unpause (`settlesLate`): the daemon reports those before it
+writes the state its listings are read from. (An inspection waits for the container's lock, which the daemon
+holds over both.) Running-only and labelled listings are picked
+from it as the Engine's filters would, and an age still said in seconds (`Up 5 seconds`) is counted on.
+**Only reads marked `ReadToShow` use it, the kept inspections below, or another reader's inventory.**
+`MarkGETs` marks every GET of the feature routes and takes the mark off every other request, and the feed
+and the server map mark their own; a deployment's checks, a mutation's preconditions and anything else
+unmarked ask the Engine for the listing and for each inspection, `InspectRunning` and `HostPortBindings`
+included. A GET that makes a change takes its mark off: the stack runner, which is a socket. A background
+loop that only shows or records what it lists may mark its own context. Never mark a read a change is
+decided on.
+
+The same transport gives a plain read (a container, network or volume list or inspection, `info`,
+`version`) one minute to be answered (`plainRead`), after which the page is told `504 timeout`. A daemon
+that takes a question and says nothing used to hold each open page's request for as long as the page was
+open. What streams, or walks a disk to answer, is not bounded there.
+
+**Inspections are kept until the Engine reports a change** (`inspect_cache.go`). A listing inspects
+every running container, for its uptime, limits and health, so forty containers were forty-one calls
+for each open page at each poll. The event log follows the daemon's stream anyway, and an inspection
+is now kept until an event names its container (a network's join or leave included, a health check's
+own `exec_*` events not). A kept inspection whose state, name, health or start contradicts the
+listing's own `Up 5 minutes (healthy)` is read again, so a restart made here shows even while its
+event is on the way. Nothing is kept while the stream is not connected,
+for the first second after it connects, past one minute, or when an event, or a limits,
+restart-policy or network change made here, came while the inspection was out. It serves the listings and
+the reads inside `WithReadSnapshot` of a context marked `ReadToShow`; whatever is unmarked, and an
+`Inspect` outside a snapshot (a container's page, a check before a change), has the Engine's answer of
+that moment.
 
 `GET /docker/containers/?view=summary` respects the usual `all` filter and returns only id, name,
 image, state, Compose stack and service, and the masked OCI title and source labels when present.
@@ -333,6 +375,37 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   without it, where everything kept running; run as a non-root user, `ns/pid` of the Engine cannot be read
   and nothing is signalled. `TestLiveAProxiedEngineHangsUpNothingElse` (`JD_HANGUP_PROXY_LIVE=1`) is the
   proxy case above, and fails on the code before the start check.
+- **A loop asks the event log before it asks Docker.** `EventLog.Changes` (`changes.go`) counts each
+  event kept, network joins included, and each connection and disconnection. `api.dockerQuiet` checks
+  the count before a pass so that an event during the pass makes the next one due. A change in the
+  loop's own state, a retry after a failure or the loop's maximum wait also makes a pass due. Docker
+  can acknowledge a stream before subscribing it and report a network change, pause or unpause
+  before the listing reflects it. The loop runs every time while disconnected, during the first
+  two seconds of a subscription and for one second after those events. It runs once more when
+  the listing becomes reliable, even if the count stayed the same.
+- **Background readers share one listing.** The hub heartbeats, metrics recorder, host alerts, log
+  drains and self-update check use `s.backgroundContainers` and `s.backgroundStacks`
+  (`api/docker_background.go`). These keep one unfiltered listing until Docker reports a change or
+  five minutes pass, subject to the same event-stream rules. A refresh takes the caller's deadline
+  and cancellation but skips any snapshot the caller read earlier. A cancelled read returns an error.
+  If a running container's inspection or configured health result is missing, the current reader
+  can use the other data, but the next reader lists again. The alert rule leaves that container
+  unjudged unless a restart loop establishes it is down. Compose files are read from disk again
+  each minute because no Docker event reports edits. A stopped container can change networks
+  without an event. The [database network reconciler](../deployments/database-networks.md#runtime-ownership-and-replacement)
+  checks membership from its own fresh listing and network inspection.
+  The cleanup sweeps have their own gates. `s.labelledRows` filters managed containers by label
+  locally from the shared listing and reads volume labels with `ListVolumesUnmeasured`, avoiding
+  a walk of every volume on disk. If one listing fails, the sweep checks the IDs the other
+  supplied and retries after one owner interval. A row that cannot be read is left for that
+  retry. A page's inventory and checks before a change or removal do not use the background listing.
+- **The recorder measures writable layers separately.** `WithSizesEvery` asks for containers alone
+  (`/system/df?type=container`) five minutes after the last successful measurement. Only the first
+  sample waits, for up to three seconds. Later samples keep arriving while one walk runs, with a
+  thirty-minute deadline for the walk. After an ordinary failure the recorder retries in a minute,
+  or after the usual five minutes on cancellation or timeout. A previous measurement expires ten
+  minutes after it completed, even during a slow refresh or repeated failures. Samples then carry
+  zero for an unavailable size until a new measurement succeeds.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`
@@ -634,9 +707,13 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   The env hash the preview compares and a deploy's record keeps
   (`stackEnvHash`) is of the env compose reads: the recorded `--env-file` files in order where there
   are some, else the folder's `.env`, one file hashed as it is so earlier records still match.
-- **`cleanup.go` replaces one word covering five sweeps.** Each category reports what it holds, what
+- **`cleanup.go` previews each sweep.** Each category reports what it holds, what
   removing it reclaims (Docker's own figure, which counts a shared layer once) and what that costs.
-  Volumes are always listed and never recommended; selecting them still uses ordinary confirmation.
+  Volumes are always listed and never recommended. Selecting them uses ordinary confirmation.
+  The dashboard checks the selected categories against another preview before posting them.
+  The preview estimates disk usage and names up to four examples per category. Docker decides
+  membership when it prunes. `RunCleanup` removes stopped containers first and volumes last, so a
+  volume left unused by the first step can go in the last one.
 - **A volume's standing follows the daemon's own rule.** `ListVolumesWithUsers` joins every
   container's mounts, running or stopped, and each listed volume says what its driver options mount
   (`mountType`: nfs, cifs, bind — an `o` with `bind` or `rbind` — or custom) without carrying the
@@ -645,8 +722,18 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   it, and the page claims no prune for it. Docker's prune removes only local
   volumes without options that nothing references: a stopped container's volume is kept, and what a
   prune takes is what `docker compose down` or a container removed without `-v` left behind. The
-  Volumes page reads the list again before it names that set, and compares the prune's report with
-  it afterwards, because the reference count it would otherwise trust is cached.
+  Volumes page reads the list again before it names that set and before requesting a prune.
+  It compares the prune's report with the set afterwards, because the reference count it would
+  otherwise trust is cached.
+- **Deleting one volume.** The dashboard sends `DELETE /docker/volumes/{name}` with an
+  `expected` object containing the reviewed `name`, `createdAt`, `driver`, `scope`, `mountpoint`,
+  `mountType` and `dataPath` (empty strings for absent fields). No labels or driver options go back.
+  `dockerx.RemoveVolumeIfUnchanged` asks the Engine to inspect that name immediately before removal.
+  An inspect failure stops the request. A mismatch returns `409 volume_changed`, including with
+  `force=true`. Bodyless clients keep the existing name-only operation. Both use the same
+  destructive gate and `docker.volume.remove` audit entry. The Engine offers no atomic conditional
+  removal. A replacement with identical metadata or one made between inspect and remove can
+  escape this check.
 - **A volume's inspect and the list say where its files always are (`dataPath`).** The local
   driver mounts a volume only when its options name a `type` or a `device`; without either its
   files are the mountpoint's. With `o=bind` they are the absolute `device` folder, which Docker binds onto the
@@ -709,7 +796,11 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `ValidateStackCompose` feed the candidate to the parser on **stdin** so a syntax error never touches disk;
   `WriteComposeFileChecked` goes through a temp file in the same directory and keeps `<name>.bak`,
   guarding what validation cannot catch — a correct file that says the wrong thing. `DeclaredServices` costs a subprocess per stack and is read
-  on demand for administrators; other users receive the static declared-service list from discovery.
+  on demand for administrators, and again only when one of the files compose was given (the compose files,
+  their env files, the folder's `.env`) changes or the answer is a minute old (`dockerx/declared_cache.go`);
+  a stack whose files use `include` or `extends` is asked every time. The cache checks for those directives
+  with `ReadComposeFile` too. If that read finds a pipe or more than 8 MiB, the lookup stops before
+  Compose starts. Other users receive the static declared-service list from discovery.
   Compose config reads return a SHA-256 `revision`, and config saves may carry
   `expectedRevision`. The editor retains that revision with a draft across view changes; a forced
   save of invalid YAML still checks it. The write shares the Files path lock,
@@ -793,8 +884,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   projects do not erase each other's. The optional `ids` query
   (comma-separated, full container ids or prefixes of at least 12 hex characters, at most 64; a bad
   value is a 400) restricts the stats reads to those running containers; the response shape is unchanged.
-  Writable-layer sizes ride along on the stats sampler from the shared disk cache, rather than a
-  separate layer walk per sample, so "grew 6.4 GB today" is a measurement rather than a guess.
+  This endpoint takes writable-layer sizes from the shared disk cache. The history recorder uses
+  its own container-only walk as described above.
 - **Disk accounting has bounded staleness.** One client shares a disk walk between concurrent cold
   readers. After 60 seconds it refreshes in the background; the previous snapshot may be reused for at
   most three minutes from the start of its source read. Older snapshots wait for a refresh, and a failed
@@ -921,17 +1012,19 @@ exact binary revisions, changes during staging, concurrent text/image writers an
 `files-ui.spec.ts` checks conflict retention, Save as, confirmed reload and full-editor handoff.
 
 Editor reads (`GET /files/read`) return a SHA-256 `revision` of the bytes they read
-(`internal/contentguard`, which Compose and crontab edits share). The Files
-and Git editors send it as `expectedRevision` to `PUT /files/write`, whose successful response
+(`internal/contentguard`, which Compose and crontab edits share). The Files, Git and
+Terminal editors send it as `expectedRevision` to `PUT /files/write`, whose successful response
 returns the saved revision (and the saved file's `identity` and `previousIdentity`, for the Files undo,
 below). `WriteChecked` serializes the content comparison and atomic publish
 with Compose saves to the same resolved path, checks the bytes before staging and immediately
 before publish, and reports a stale, removed, nonregular or oversized backing file as
 `409 content_conflict`. Guarded disk reads use nonblocking open and an opened-file type check, so a
 FIFO introduced by a native writer cannot leave Save waiting for a pipe producer.
-The editor retains the draft after refusal and offers a fresh comparison or confirmed discard and
-reload. **Save as** sends an empty expected revision, requiring a name that remains unoccupied when
-it is published. API clients that omit the precondition keep their previous unconditional behavior.
+All three editors retain the draft after refusal. Files and Git offer a fresh comparison or
+confirmed discard and reload. Terminal keeps the original revision for a retry, including across
+a branch switch. **Save as** sends an empty expected revision, requiring a name that remains
+unoccupied when it is published. API clients that omit the precondition keep their previous
+unconditional behavior.
 These are optimistic guards: an independent native writer can still change a path between the final
 comparison and rename. They do not make outside processes participate in a filesystem transaction.
 `revision_test.go`, `revision_shared_test.go`, `compose_revision_test.go` and
@@ -1140,8 +1233,14 @@ before its confirmation. `DELETE /files/delete` trashes and answers `{trashed, p
 recorded path through `ResolveEntry` again, remakes a vanished parent with `unmade`/`handDown`, and
 renames back with no-replace; a taken place is a 409 `already_exists` unless `conflict` is `keep`
 ("name (2).ext") or `replace` (the occupant goes to the Trash). Deleting one item
-(`DELETE /files/trash/item`) and emptying (`DELETE /files/trash`) are behind `s.destructive`. An id is
-checked against `^[0-9a-f]{32}$` before it reaches a path. Items older than `JD_FILES_TRASH_DAYS` (30;
+(`DELETE /files/trash/item`) and emptying (`DELETE /files/trash`) are behind `s.destructive`.
+The page sends `{expectedIds}` with every id from the confirmed listing. `Trash.EmptyMatching`
+compares the entire set of listed items across all pinned folders before removing anything. Holders
+without an item stay untouched because a put may be in progress. An addition, removal,
+replacement or duplicate returns 409 `trash_changed`. Only the holders in that reading are removed,
+so later arrivals stay. The handler forgets version histories only for ids removed, including after
+partial failure. Older clients can still empty without a body. An id is checked against
+`^[0-9a-f]{32}$` before it reaches a path. Items older than `JD_FILES_TRASH_DAYS` (30;
 0 keeps everything) are removed hourly by `expireFileTrash`, each removal an audit entry
 (`file.trash.expire`, actor `system`); the same sweep removes the leftovers of a trash that never
 finished. A move or copy answers 200 `{identity, replaced?}`: `identity` names what now has the

@@ -9,14 +9,17 @@ import { plural } from "@/lib/format"
 import type { ContainerOwner } from "@/components/docker/containers"
 import { deploymentAdvice } from "@/components/docker/containers"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
-import { BulkNames, type ConfirmFn } from "@/components/docker/shared"
+import type { Confirm } from "@/components/confirm-dialog"
+import { BulkNames } from "@/components/docker/shared"
 import type { BulkProgress } from "@/components/docker/container-actions"
-import type { StackTarget } from "@/components/docker/stack-actions"
+import type { StackAct, StackPending, StackTarget } from "@/components/docker/stack-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
 import { COMPOSE_ACTIONS } from "@/components/docker/stack-state"
 import {
   STACK_BULK_DONE,
+  choosable,
   stackBulkPlan,
+  stackDefinition,
   type StackBulkAction,
   type StackLine,
 } from "@/components/docker/stack-readings"
@@ -30,6 +33,14 @@ type ActMany = (
   progressive: string,
   onProgress?: (progress: BulkProgress) => void,
 ) => Promise<{ name: string; error: unknown }[]>
+
+export type StackConfirm = Confirm<{
+  rows: StackRow[]
+  waiting?: string
+  act: StackAct
+  pending: StackPending
+  actMany: ActMany
+}>
 
 type Verb = {
   action: StackBulkAction
@@ -66,13 +77,15 @@ type Busy = { verb: Verb; done: number; total: number }
  */
 export function useStackChoice({
   rows,
+  waiting,
   confirm,
   actMany,
   wide,
   scope,
 }: {
   rows: StackRow[]
-  confirm: ConfirmFn
+  waiting?: string
+  confirm: StackConfirm
   actMany: ActMany
   scope: string
   wide: boolean
@@ -80,31 +93,44 @@ export function useStackChoice({
   const { can } = useAuth()
   const verbs = VERBS.filter((verb) => can("system.admin") && can(verb.needs))
   const able = verbs.length > 0
-  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const [picked, setPicked] = useState<Map<string, string>>(() => new Map())
   const view = `${wide}\u0000${scope}`
   const [shown, setShown] = useState(view)
   if (shown !== view) {
     setShown(view)
-    if (picked.size > 0) setPicked(new Set())
+    if (picked.size > 0) setPicked(new Map())
   }
 
-  // A stack that has gone is no longer chosen.
-  const chosen = useMemo(() => {
-    const here = new Set(rows.map((row) => row.line.stack.name))
-    return new Set([...picked].filter((name) => here.has(name)))
-  }, [picked, rows])
+  // Selections belong to the files the user saw, even when a name is reused.
+  const definitions = useMemo(
+    () =>
+      new Map(
+        rows
+          .filter((row) => choosable(row.line, row.owner))
+          .map(({ line }) => [line.stack.name, stackDefinition(line.stack)]),
+      ),
+    [rows],
+  )
+  const chosen = useMemo(
+    () => new Set([...picked.keys()].filter((name) => definitions.get(name) === picked.get(name))),
+    [definitions, picked],
+  )
 
-  const choose = useCallback((names: string[], on: boolean) => {
-    setPicked((previous) => {
-      const next = new Set(previous)
-      for (const name of names) {
-        if (on) next.add(name)
-        else next.delete(name)
-      }
-      return next
-    })
-  }, [])
-  const clear = useCallback(() => setPicked(new Set()), [])
+  const choose = useCallback(
+    (names: string[], on: boolean) => {
+      setPicked((previous) => {
+        const next = new Map(previous)
+        for (const name of names) {
+          const definition = definitions.get(name)
+          if (on && definition) next.set(name, definition)
+          else next.delete(name)
+        }
+        return next
+      })
+    },
+    [definitions],
+  )
+  const clear = useCallback(() => setPicked(new Map()), [])
   const [busy, setBusy] = useState<Busy>()
 
   const open = able && wide && (chosen.size > 0 || busy !== undefined)
@@ -114,10 +140,14 @@ export function useStackChoice({
   const reach = (verb: Verb) => stackBulkPlan(chosenRows, verb.action)
 
   const run = (verb: Verb) => {
-    const apply = reach(verb)
-    if (apply.length === 0 || busy) return
+    const pressed = reach(verb)
+    if (waiting || pressed.length === 0 || busy) return
     const started = new Set(chosen)
-    const go = async (report?: (progress: { completed: number; total: number }) => void) => {
+    const go = async (
+      apply: StackRow[],
+      actMany: ActMany,
+      report?: (progress: { completed: number; total: number }) => void,
+    ) => {
       setBusy({ verb, done: 0, total: apply.length })
       try {
         const failed = await actMany(
@@ -138,44 +168,54 @@ export function useStackChoice({
         }
         setPicked(
           (previous) =>
-            new Set([...previous].filter((name) => !started.has(name) || failedNames.has(name))),
+            new Map([...previous].filter(([name]) => !started.has(name) || failedNames.has(name))),
         )
       } finally {
         setBusy(undefined)
       }
     }
     if (verb.action === "up") {
-      void go()
+      void go(pressed, actMany)
       return
     }
-    const deployments = apply.filter((row) => row.owner.kind === "deployment")
-    confirm({
-      title: `${verb.label} ${plural(apply.length, "stack")}`,
-      confirmLabel: `${verb.label} ${apply.length}`,
-      workingLabel: `${verb.progressive} ${plural(apply.length, "stack")}…`,
-      description: (
-        <>
-          <p>{COMPOSE_ACTIONS[verb.action].blastRadius}</p>
-          <BulkNames rows={apply} name={(row) => row.name} />
-          {deployments.length > 0 && verb.action === "stop" && (
-            <DeploymentsNote rows={deployments} of={apply.length} />
-          )}
-          <p className="font-mono text-hint text-muted-foreground">
-            {COMPOSE_ACTIONS[verb.action].command}
-          </p>
-        </>
-      ),
-      action: async (_phrase, report) => {
-        await go(({ completed, total }) =>
-          report({
-            completed,
-            total,
-            showCount: false,
-            detail: `${completed} of ${total} ${STACK_BULK_DONE[verb.action]}`,
-          }),
-        )
-        return "reported" as const
-      },
+    const reviewed = new Set(pressed.map((row) => stackDefinition(row.line.stack)))
+    confirm(({ rows, waiting, actMany }) => {
+      const current = rows.filter((row) => reviewed.has(stackDefinition(row.line.stack)))
+      const apply = stackBulkPlan(current, verb.action)
+      const deployments = apply.filter((row) => row.owner.kind === "deployment")
+      const count = plural(apply.length, "stack")
+      const blocked =
+        waiting || (!apply.length && "This command no longer applies to the chosen stacks.")
+      return {
+        title: apply.length ? `${verb.label} ${count}` : `${verb.label} stacks`,
+        confirmLabel: apply.length ? `${verb.label} ${apply.length}` : verb.label,
+        workingLabel: `${verb.progressive} ${count}…`,
+        held: Boolean(blocked),
+        description: blocked || (
+          <>
+            <p>{COMPOSE_ACTIONS[verb.action].blastRadius}</p>
+            <BulkNames rows={apply} name={(row) => row.name} />
+            {deployments.length > 0 && verb.action === "stop" && (
+              <DeploymentsNote rows={deployments} of={apply.length} />
+            )}
+            <p className="font-mono text-hint text-muted-foreground">
+              {COMPOSE_ACTIONS[verb.action].command}
+            </p>
+          </>
+        ),
+        action: async (_phrase, report) => {
+          if (blocked) return
+          await go(apply, actMany, ({ completed, total }) =>
+            report({
+              completed,
+              total,
+              showCount: false,
+              detail: `${completed} of ${total} ${STACK_BULK_DONE[verb.action]}`,
+            }),
+          )
+          return "reported" as const
+        },
+      }
     })
   }
 
@@ -208,6 +248,7 @@ export function useStackChoice({
           : `${plural(chosen.size, "stack")} chosen`
       }
       mark={false}
+      note={busy ? undefined : waiting}
       width="xl"
       onEscape={letGo}
       actions={
@@ -220,7 +261,7 @@ export function useStackChoice({
                 data-verb={verb.action}
                 size="sm"
                 variant="outline"
-                disabled={count === 0 || busy !== undefined}
+                disabled={!!waiting || count === 0 || busy !== undefined}
                 aria-label={`${verb.label} ${plural(count, "stack")}`}
                 onClick={() => run(verb)}
               >
@@ -244,7 +285,7 @@ export function useStackChoice({
   ) : null
 
   const commands: WorkspaceCommand[] =
-    open && !busy
+    open && !busy && !waiting
       ? verbs.flatMap((verb) => {
           const count = reach(verb).length
           return count === 0

@@ -680,9 +680,9 @@ func (s *Sleeper) consider(ctx context.Context, candidate sleepCandidate, plan *
 	if line := now.Add(-plan.idle()); line.After(recent) {
 		recent = line
 	}
-	window, err := s.record.Window(ctx, route, accesslog.Filter{Since: recent, Until: now, Limit: 1})
+	window, err := s.record.Window(ctx, route, accesslog.Filter{Since: recent, Until: now, FiguresOnly: true})
 	if err == nil && recent.After(from) && (window.Result == nil || window.Result.Summary.Total == 0) {
-		window, err = s.record.Window(ctx, route, accesslog.Filter{Since: from, Until: now, Limit: 1})
+		window, err = s.record.Window(ctx, route, accesslog.Filter{Since: from, Until: now, FiguresOnly: true})
 	}
 	if err != nil {
 		awake("The request record could not be read, so the environment is not put to sleep blind.", nil, nil)

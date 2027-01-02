@@ -1482,6 +1482,7 @@ func (c *Client) UpdateResources(ctx context.Context, id string, limits Resource
 		res.PidsLimit = &pids
 	}
 	out, err := cli.ContainerUpdate(ctx, id, container.UpdateConfig{Resources: res})
+	c.inspections.forget(inspected.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1585,6 +1586,7 @@ func (c *Client) UpdateRestartPolicy(ctx context.Context, id, name string, retri
 		return nil, errors.New("auto-remove containers cannot have a restart policy")
 	}
 	out, err := cli.ContainerUpdate(ctx, id, container.UpdateConfig{RestartPolicy: policy})
+	c.inspections.forget(inspected.ID)
 	if err != nil {
 		return nil, err
 	}

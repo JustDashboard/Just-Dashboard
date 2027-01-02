@@ -113,7 +113,7 @@ func (t *Table) linkFor(ctx context.Context, p *process.Process) (ProcessLink, b
 	}
 	if ct, err := p.CreateTimeWithContext(ctx); err == nil {
 		link.CreateTime = time.UnixMilli(ct).UTC()
-		link.CPUPercent, link.CPUReady = t.lastCPU(p.Pid, link.CreateTime)
+		link.CPUPercent, link.CPUReady = t.lastCPU(procRoot(ctx), p.Pid, link.CreateTime)
 	}
 	return link, true
 }

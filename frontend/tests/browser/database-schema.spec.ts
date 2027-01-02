@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { expectPane } from "./phone-frame"
+import { expectGlassBudget } from "./live-glass"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { choosePageView, openPageViews } from "./page-views"
@@ -2601,6 +2602,7 @@ test("the diagram is zoomed and fitted from one bar at its foot, as the maps are
   // One bar: out, the size as a figure, in, Fit, tidy. No minimap.
   const bar = page.locator("[data-slot=diagram-zoom]")
   await expect(bar.getByRole("button")).toHaveCount(5)
+  await expectGlassBudget(page, "the populated diagram with zoom and view controls")
   await expect(page.locator(".react-flow__minimap")).toHaveCount(0)
   const before = (await diagramView(page)).zoom
   await bar.getByRole("button", { name: "Zoom in" }).click()
@@ -2827,6 +2829,7 @@ test.describe("touch schema actions", () => {
       await page.setViewportSize({ width, height })
       await stillFrame(page)
       await expectPressBoxes(controls)
+      await expectGlassBudget(page, `the locked diagram at ${width} × ${height}`)
       const exportButton = diagram.getByRole("button", { name: "Export the diagram" })
       await expectPressBox(exportButton)
       await expectPressBox(diagram.getByRole("button", { name: "Diagram options" }))

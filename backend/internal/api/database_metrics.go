@@ -214,7 +214,7 @@ func (s *Server) recordDatabaseMetric(ctx context.Context, rec *dbConnRecord, ru
 	}
 	// A connection edited or forgotten while the read ran cannot acquire a
 	// sample of its previous target. Credentials never enter the history.
-	_, err = s.Store.DB.ExecContext(ctx, `INSERT INTO db_metric_samples(connection_id, identity, at, snapshot)
+	_, err = s.Store.Bulk().ExecContext(ctx, `INSERT INTO db_metric_samples(connection_id, identity, at, snapshot)
 		SELECT id, ?, ?, ? FROM db_connections WHERE id=? AND driver=? AND dsn_enc=?`,
 		databaseMetricIdentity(rec), time.Now().UnixMilli(), string(data), conn.ID, conn.Driver, rec.dsnEnc)
 	if err != nil && ctx.Err() == nil {

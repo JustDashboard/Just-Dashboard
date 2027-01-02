@@ -119,6 +119,10 @@ func TestCaddyCertificateDeleteIsAdminOnlyDestructiveAndAudited(t *testing.T) {
 	if w := c.do(http.MethodDelete, "/api/v1/certificates/caddy", `{"path":"`+caddyStorage+`/gone.example.com/gone.example.com.crt"}`, nil); w.Code != http.StatusNotFound {
 		t.Errorf("a certificate Caddy does not hold: %d %s", w.Code, w.Body.String())
 	}
+	changed := `{"path":"` + path + `","expect":{"path":"` + path + `","fingerprint":"replaced"}}`
+	if w := c.do(http.MethodDelete, "/api/v1/certificates/caddy", changed, nil); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "certificate_changed") {
+		t.Errorf("a replacement under the same name: %d %s", w.Code, w.Body.String())
+	}
 	if _, err := os.Stat(onDisk); err != nil {
 		t.Fatalf("a refused delete removed the certificate: %v", err)
 	}

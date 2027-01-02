@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/metrics"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netx"
@@ -79,7 +80,15 @@ func (s *Server) mountNetworkRoutes(r chi.Router) {
 func (s *Server) handleNetworkLinks(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 20*time.Second)
 	defer cancel()
-	links, err := s.modules.network.ReadLinks(ctx, s.networkInventory(ctx), s.networkClient(r))
+	netx.BeginLinks(ctx)
+	var (
+		inv netx.Inventory
+		wg  sync.WaitGroup
+	)
+	wg.Go(func() { inv = s.networkInventory(ctx) })
+	client := s.networkClient(r)
+	wg.Wait()
+	links, err := s.modules.network.ReadLinks(ctx, inv, client)
 	if err != nil {
 		return mapNetworkError(err)
 	}
@@ -180,6 +189,12 @@ func (s *Server) networkInventory(ctx context.Context) netx.Inventory {
 	if s.modules.docker == nil {
 		return inv
 	}
+	var (
+		networks    []dockerx.Network
+		networksErr error
+		wg          sync.WaitGroup
+	)
+	wg.Go(func() { networks, networksErr = s.modules.docker.ListNetworks(ctx) })
 	containers, err := s.modules.docker.ListContainers(ctx, false)
 	if err == nil {
 		seen := map[string]bool{}
@@ -219,7 +234,8 @@ func (s *Server) networkInventory(ctx context.Context) netx.Inventory {
 	} else {
 		inv.ContainersError = err.Error()
 	}
-	if networks, err := s.modules.docker.ListNetworks(ctx); err == nil {
+	wg.Wait()
+	if networksErr == nil {
 		for _, n := range networks {
 			inv.Networks = append(inv.Networks, netx.DockerNet{
 				ID: n.ID, Name: n.Name, Driver: n.Driver, Bridge: n.Bridge, IPv6: n.IPv6, Subnets: n.Subnets,
@@ -227,7 +243,7 @@ func (s *Server) networkInventory(ctx context.Context) netx.Inventory {
 		}
 	} else {
 		inv.DockerNetworksUnknown = true
-		inv.DockerNetworksError = err.Error()
+		inv.DockerNetworksError = networksErr.Error()
 	}
 	return inv
 }

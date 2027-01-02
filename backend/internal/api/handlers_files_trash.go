@@ -284,39 +284,30 @@ func (s *Server) handleFileTrashRemove(w http.ResponseWriter, r *http.Request) e
 }
 
 func (s *Server) handleFileTrashEmpty(w http.ResponseWriter, r *http.Request) error {
-	before, _ := s.modules.fileTrash.List()
-	removed, bytes, err := s.modules.fileTrash.Empty()
-	s.forgetTrashedVersions(r.Context(), trashItemsGone(before, s.modules.fileTrash)...)
-	httpx.SetAudit(r, "file.trash.empty", "", map[string]any{"items": removed, "bytes": bytes})
+	var req struct {
+		ExpectedIDs []string `json:"expectedIds"`
+	}
+	// Older callers send no body. A supplied review must never turn into
+	// that unconditional delete, including when its ids are null.
+	if r.ContentLength != 0 {
+		if err := httpx.DecodeJSON(r, &req); err != nil {
+			return err
+		}
+		if req.ExpectedIDs == nil {
+			return httpx.BadRequest("expectedIds is required")
+		}
+	}
+	gone, bytes, err := s.modules.fileTrash.EmptyMatching(req.ExpectedIDs)
+	httpx.SetAudit(r, "file.trash.empty", "", map[string]any{"items": len(gone), "bytes": bytes})
+	if errors.Is(err, files.ErrTrashChanged) {
+		return httpx.Err(http.StatusConflict, "trash_changed", err.Error())
+	}
+	s.forgetTrashedVersions(r.Context(), gone...)
 	if err != nil {
 		return mapTrashError(err)
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"removed": removed, "bytes": bytes})
+	httpx.JSON(w, http.StatusOK, map[string]any{"removed": len(gone), "bytes": bytes})
 	return nil
-}
-
-// trashItemsGone is the ids listed in before that the Trash no longer
-// holds. Read from two listings rather than from what Empty counted, so an
-// item it could not remove keeps what is held for it.
-func trashItemsGone(before *files.TrashListing, trash *files.Trash) []string {
-	if before == nil || len(before.Items) == 0 {
-		return nil
-	}
-	after, err := trash.List()
-	if err != nil {
-		return nil
-	}
-	still := make(map[string]bool, len(after.Items))
-	for _, item := range after.Items {
-		still[item.ID] = true
-	}
-	var gone []string
-	for _, item := range before.Items {
-		if !still[item.ID] {
-			gone = append(gone, item.ID)
-		}
-	}
-	return gone
 }
 
 // expireFileTrash removes what has been in the Trash longer than

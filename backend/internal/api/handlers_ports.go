@@ -131,10 +131,10 @@ type portsFirewall struct {
 	OrphanRules []netsec.Rule `json:"orphanRules"`
 }
 
-// handlePortsFirewall reads the firewall afresh on every call rather than
-// from a cache: the page deletes an orphan rule by its number, and ufw
-// renumbers every rule after one it deletes, so a listing even seconds old
-// can name a different rule.
+// handlePortsFirewall reads the firewall on every call rather than through
+// RecentStatus: the page offers to delete an orphan rule, and ufw renumbers
+// every rule after one it deletes, so a listing even seconds old can show one
+// under another's number. The page sends the rule's identity with it.
 func (s *Server) handlePortsFirewall(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, portListTimeout)
 	defer cancel()

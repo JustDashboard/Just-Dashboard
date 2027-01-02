@@ -4,7 +4,7 @@ import { deployment, json, mockProject, now, project } from "./deploy-fixture"
 /** A game project: the project answers as a Minecraft server, three players on it. */
 export async function mockGame(page: Page) {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,

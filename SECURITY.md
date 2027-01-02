@@ -107,10 +107,19 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   environment, never its arguments or the checkout's configuration, given only to git running as the
   dashboard in a repository of its own (never to a git of the folder's account, whose own Git settings
   could send it elsewhere), and the token is revoked when the clone ends. See [Connecting GitHub](docs/guides/github.md).
+- Before a GitHub merge from a repository, Local Git or a deployment, the dashboard checks the
+  reviewed repository, pull request number, base branch and full head commit against a fresh
+  read. GitHub checks the head commit again during the merge. A base branch change between
+  that last read and the merge can still take effect.
 - Local Git uses the server's Git credentials. For a reviewed **Push and open** request, the server
-  checks the local comparison commits and the effective push destination before publishing the
-  reviewed commit to the named branch. A fork must belong to the signed-in GitHub user and point
-  to the target repository as its parent. This check does not fetch changes from the remote.
+  checks the local comparison commits and verifies the remote's actual fetch and push addresses
+  against the source repository before publishing the reviewed commit to the named branch.
+  For a fetched base, the comparison remote must fetch from the reviewed target repository.
+  The server names that repository explicitly when creating the request, even if the GitHub CLI
+  default changes during the push, and checks the repository in the returned link.
+  A fork must belong to the signed-in GitHub user and point to the target repository as its
+  parent. The two need separate remotes to preserve the parent's tracking refs. This check
+  does not fetch changes from the remote.
 - On the database settings page, only a dashboard administrator can see a saved value waiting
   for a restart, where the engine supplies one. The server omits that value for settings it
   identifies as sensitive, including for administrators. For other accounts, it also hides

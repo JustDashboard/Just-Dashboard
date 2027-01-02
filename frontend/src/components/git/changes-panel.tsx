@@ -15,17 +15,28 @@ import {
 import { notify } from "@/lib/toast"
 import { post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
-import { asListed } from "@/lib/current-row"
 import { cn } from "@/lib/utils"
 import { describeChange, gitLetter, gitStyle, gitTone, type GitSide } from "@/lib/git-status"
 import type { GitFileChange, GitResult, GitStash, GitStatus } from "@/lib/types"
-import type { usePoll } from "@/hooks/use-poll"
+import { useReadSession } from "@/hooks/use-auth"
+import type { PollState } from "@/hooks/use-poll"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
+import {
+  checkChanges,
+  checkoutHead,
+  commitTarget,
+  currentCheckout,
+  discardFiles,
+  discardTarget,
+  pushTarget,
+  stageTarget,
+  type Discard,
+} from "@/components/git/change-target"
 import { SourceCommit } from "@/components/git/glyphs"
 import { FileIcon } from "@/components/file-icon"
-import { FormNote } from "@/components/form"
+import { Disclosure, FormNote } from "@/components/form"
 import { GitExplain } from "@/components/git/help"
-import { stashPlace } from "@/components/git/stash-place"
+import { applyStash } from "@/components/git/stash-place"
 import { IdentityDialog } from "@/components/git/identity-dialog"
 import type { GitPreview } from "@/components/git/preview-panel"
 import type { GitRun } from "@/components/git/run"
@@ -68,13 +79,12 @@ export function ChangesPanel({
   canDestruct,
   commitNext,
   run,
-  confirm,
   onSelect,
   active,
   onChanged,
 }: {
   repoPath: string
-  status: ReturnType<typeof usePoll<GitStatus>>
+  status: PollState<GitStatus>
   stashes: GitStash[]
   busy?: string
   canControl: boolean
@@ -82,18 +92,21 @@ export function ChangesPanel({
   /** Committing is the next step here, so Commit is the page's one blue command. */
   commitNext: boolean
   run: GitRun
-  confirm: (req: ConfirmRequest) => void
   onSelect: (p: GitPreview) => void
   /** What the preview column is showing, so the row that opened it reads as chosen. */
   active?: string
   onChanged: () => void
 }) {
   const [message, setMessage] = useSessionState(`git.${repoPath}.commit.message`, "")
-  const [amend, setAmend] = useState(false)
+  const session = useReadSession()
+  const [amendAt, setAmendAt] = useState<string>()
+  const amend = amendAt !== undefined
+  const current = currentCheckout(repoPath, status)
+  const head = status.data && checkoutHead(status.data.repo)
+  const amendChanged = amend && amendAt !== head
   const [identityOpen, setIdentityOpen] = useState(false)
   const q = { path: repoPath }
-  // What discarding a file does is for git to say, and it may say another thing by now.
-  const { confirm: ask, dialog } = useConfirm(status, status.data?.files)
+  const { discard, discardAll, dialog } = useDiscard(repoPath, status, onChanged)
 
   const showDiff = (file: GitFileChange, side: GitSide) => {
     onSelect(
@@ -105,12 +118,14 @@ export function ChangesPanel({
 
   // Fire-and-forget: `run` already reports failures, so the rejection is
   // swallowed here rather than left to surface as an unhandled one.
-  const stage = (files: string[]) =>
-    void run("Staged", () => post<GitResult>("/git/stage", { files }, { query: q })).catch(() => {})
-  const unstage = (files: string[]) =>
-    void run("Unstaged", () => post<GitResult>("/git/unstage", { files }, { query: q })).catch(
-      () => {},
-    )
+  const stage = (staged: boolean, file?: string) =>
+    void run(staged ? "Unstaged" : "Staged", async () => {
+      const query = await checkChanges(repoPath, status, session, (now) =>
+        stageTarget(now, staged, file),
+      )
+      const files = file === undefined ? [] : [file]
+      return post<GitResult>(staged ? "/git/unstage" : "/git/stage", { files }, { query })
+    }).catch(() => {})
 
   const commit = async (thenPush: boolean) => {
     const msg = message.trim()
@@ -119,88 +134,21 @@ export function ChangesPanel({
       return
     }
     try {
-      await run("Committed", () =>
-        post<GitResult>("/git/commit", { message: msg, amend }, { query: q }),
-      )
+      await run("Committed", async () => {
+        await checkChanges(repoPath, status, session, (now) => commitTarget(now, thenPush))
+        return post<GitResult>("/git/commit", { message: msg, amend }, { query: q })
+      })
       setMessage("")
-      setAmend(false)
-      if (thenPush) await run("Pushed", () => post<GitResult>("/git/push", undefined, { query: q }))
+      setAmendAt(undefined)
+      if (thenPush)
+        await run("Pushed", async () => {
+          const query = await checkChanges(repoPath, status, session, pushTarget)
+          return post<GitResult>("/git/push", undefined, { query })
+        })
     } catch {
       /* run already surfaced it */
     }
   }
-
-  const discardOf = (file: GitFileChange): ConfirmRequest => {
-    const untracked = file.label === "untracked"
-    return {
-      comesTo: untracked ? "delete" : file.staged ? "staged" : "committed",
-      title: untracked
-        ? `Delete ${file.path.split("/").pop()}`
-        : `Discard changes to ${file.path.split("/").pop()}`,
-      confirmLabel: untracked ? "Delete" : "Discard",
-      subject: {
-        mark: (
-          <FileIcon
-            entry={{
-              name: file.path.split("/").pop() ?? file.path,
-              isDir: false,
-              isSymlink: false,
-            }}
-            className="size-6"
-          />
-        ),
-        name: file.path.split("/").pop() ?? file.path,
-        facts: <MonoValue value={file.path} />,
-      },
-      description: (
-        <p>
-          {untracked ? (
-            <>
-              <MonoValue value={file.path} /> has never been committed, so discarding it deletes it.
-              It is not recoverable.
-            </>
-          ) : (
-            <>
-              Restores <MonoValue value={file.path} /> to{" "}
-              {file.staged ? "the version you staged" : "the last committed version"}. The unstaged
-              edits are not recoverable.
-            </>
-          )}
-        </p>
-      ),
-      action: async (c) => {
-        await post("/git/discard", { file: file.path }, { confirm: c, query: q })
-        onChanged()
-      },
-    }
-  }
-  const discard = (file: GitFileChange) =>
-    ask((files) => discardOf(asListed(files, file, (one) => one.path)))
-
-  const discardAll = (clean: boolean) =>
-    confirm({
-      title: clean ? "Discard everything" : "Discard tracked changes",
-      confirmLabel: "Discard all",
-      description: (
-        <p>
-          <MonoValue value={repoPath} className="block" />
-          All staged and unstaged changes to tracked files
-          {status.data?.repo.branch ? (
-            <>
-              {" "}
-              on <MonoValue value={status.data.repo.branch} />
-            </>
-          ) : null}{" "}
-          are reset to the last commit.{" "}
-          {clean ? "Untracked files are deleted as well." : "Untracked files are left alone."} This
-          cannot be undone.
-        </p>
-      ),
-      action: async (c) => {
-        await post("/git/reset", { ref: "HEAD", hard: true, clean }, { confirm: c, query: q })
-        onChanged()
-      },
-    })
 
   // A question that is open stays open, and the same one, while a round of the reading fails.
   const unread = status.error ? (
@@ -223,6 +171,8 @@ export function ChangesPanel({
   const identity = status.data?.identity
   const hasIdentity = Boolean(identity?.name && identity?.email)
   const canCommit =
+    current &&
+    !amendChanged &&
     (staged.length > 0 || (amend && !status.data?.repo.empty)) &&
     (message.trim().length > 0 || amend) &&
     conflicts === 0 &&
@@ -252,14 +202,10 @@ export function ChangesPanel({
                         size="icon-xs"
                         className={ROW_ACTION}
                         label="Pop this stash"
-                        disabled={!!busy}
+                        disabled={!!busy || !current}
                         onClick={() =>
-                          void run("Stash popped", async () =>
-                            post<GitResult>(
-                              "/git/stash/apply",
-                              { index: await stashPlace(repoPath, s), pop: true },
-                              { query: q },
-                            ),
+                          void run("Stash popped", () =>
+                            applyStash(repoPath, status, session, s, "pop"),
                           ).catch(() => {})
                         }
                       >
@@ -290,9 +236,9 @@ export function ChangesPanel({
                   action={
                     canControl && (
                       <GroupAction
-                        disabled={!!busy}
+                        disabled={!!busy || !current}
                         hint="Take every staged file back out of the next commit"
-                        onClick={() => unstage([])}
+                        onClick={() => stage(true)}
                       >
                         Unstage all
                       </GroupAction>
@@ -312,8 +258,8 @@ export function ChangesPanel({
                             size="icon-xs"
                             className={ROW_ACTION}
                             label="Unstage"
-                            disabled={!!busy}
-                            onClick={() => unstage([f.path])}
+                            disabled={!!busy || !current}
+                            onClick={() => stage(true, f.path)}
                           >
                             <Minus className="size-3.5" />
                           </IconAction>
@@ -357,9 +303,9 @@ export function ChangesPanel({
                       )}
                       {canControl && (
                         <GroupAction
-                          disabled={!!busy}
+                          disabled={!!busy || !current}
                           hint="Stage every change in the working tree"
-                          onClick={() => stage([])}
+                          onClick={() => stage(false)}
                         >
                           Stage all
                         </GroupAction>
@@ -382,8 +328,8 @@ export function ChangesPanel({
                                 size="icon-xs"
                                 className={ROW_ACTION}
                                 label="Stage"
-                                disabled={!!busy}
-                                onClick={() => stage([f.path])}
+                                disabled={!!busy || !current}
+                                onClick={() => stage(false, f.path)}
                               >
                                 <Plus className="size-3.5" />
                               </IconAction>
@@ -416,6 +362,11 @@ export function ChangesPanel({
 
         {canControl && (
           <div className="shrink-0 space-y-2 p-3">
+            {amendChanged && (
+              <FormNote tone="warning" role="status">
+                The previous commit changed. Clear Amend and review the new commit first.
+              </FormNote>
+            )}
             {conflicts > 0 && (
               <FormNote tone="danger" role="status">
                 <Warning aria-hidden className="message-mark" />
@@ -448,7 +399,8 @@ export function ChangesPanel({
                 <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-hint text-muted-foreground">
                   <Checkbox
                     checked={amend}
-                    onCheckedChange={(v) => setAmend(Boolean(v))}
+                    disabled={!!busy || !current || (!amend && !status.data?.repo.head)}
+                    onCheckedChange={(v) => setAmendAt(v ? head : undefined)}
                     aria-label="Amend the previous commit"
                     className="size-3.5"
                   />
@@ -525,6 +477,140 @@ export function ChangesPanel({
       </div>
       {dialog}
     </>
+  )
+}
+
+/** Both kinds of discard follow the checkout while the question is open. */
+function useDiscard(repoPath: string, status: PollState<GitStatus>, onChanged: () => void) {
+  const session = useReadSession()
+  const { confirm, dialog } = useConfirm(status, status)
+  const review = (now: PollState<GitStatus>, what: Discard) => {
+    const target = (reading: GitStatus) => discardTarget(reading, what)
+    const comesTo = now.data?.repo.path === repoPath ? target(now.data) : undefined
+    return {
+      comesTo,
+      held: !comesTo || now.loading || !!now.error,
+      action: async (typed: string) => {
+        await checkChanges(repoPath, now, session, target)
+        const options = { confirm: typed, query: { path: repoPath } }
+        if (typeof what === "object") await post("/git/discard", what, options)
+        else
+          await post(
+            "/git/reset",
+            { ref: "HEAD", hard: true, clean: what === "everything" },
+            options,
+          )
+        onChanged()
+      },
+    }
+  }
+
+  const discard = (row: GitFileChange) =>
+    confirm((now): ConfirmRequest => {
+      const file = now.data?.files.find((one) => one.path === row.path) ?? row
+      const untracked = file.label === "untracked"
+      const name = file.path.split("/").pop() ?? file.path
+      const question = review(now, { file: file.path })
+      return {
+        ...question,
+        title: untracked ? `Delete ${name}` : `Discard changes to ${name}`,
+        confirmLabel: untracked ? "Delete" : "Discard",
+        subject: {
+          mark: <FileIcon entry={{ name, isDir: false, isSymlink: false }} className="size-6" />,
+          name,
+          facts: <MonoValue value={file.path} />,
+        },
+        description: !question.comesTo ? (
+          <p>These changes are no longer available to discard.</p>
+        ) : (
+          <div className="space-y-2">
+            <Checkout status={now.data} />
+            <p>
+              {untracked ? (
+                <>
+                  <MonoValue value={file.path} /> has never been committed, so discarding it deletes
+                  it. It is not recoverable.
+                </>
+              ) : (
+                <>
+                  Restores <MonoValue value={file.path} /> to{" "}
+                  {file.staged ? "the version you staged" : "the last committed version"}. The
+                  unstaged edits are not recoverable.
+                </>
+              )}
+            </p>
+          </div>
+        ),
+      }
+    })
+
+  const discardAll = (clean: boolean) =>
+    confirm((now) => {
+      const what = clean ? "everything" : "tracked"
+      const question = review(now, what)
+      return {
+        ...question,
+        title: clean ? "Discard everything" : "Discard tracked changes",
+        confirmLabel: "Discard all",
+        description: (
+          <div className="space-y-2">
+            <Checkout status={now.data?.repo.path === repoPath ? now.data : undefined} />
+            {!question.comesTo || !now.data ? (
+              <p>These changes are no longer available to discard.</p>
+            ) : (
+              <>
+                <p>
+                  All staged and unstaged changes to tracked files are reset to the last commit.{" "}
+                  {clean
+                    ? "Untracked files are deleted as well."
+                    : "Untracked files are left alone."}{" "}
+                  This cannot be undone.
+                </p>
+                <DiscardFiles files={discardFiles(now.data, what)} />
+              </>
+            )}
+          </div>
+        ),
+      }
+    })
+
+  return { discard, discardAll, dialog }
+}
+
+function DiscardFiles({ files }: { files: GitFileChange[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Disclosure quiet summary="Affected files" facts={files.length} onOpenChange={setOpen}>
+      {open && (
+        <ul className="space-y-2 text-hint wrap-anywhere">
+          {files.map((file) => (
+            <li key={file.path}>
+              <MonoValue value={file.path} className="block" />
+              {file.staged && file.unstaged
+                ? [describeChange(file, "staged"), describeChange(file, "unstaged")].join(" / ")
+                : describeChange(file)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Disclosure>
+  )
+}
+
+export function Checkout({ status }: { status?: GitStatus }) {
+  const repo = status?.repo
+  if (!repo) return <p>The checkout is unavailable.</p>
+  return (
+    <p>
+      <MonoValue value={repo.path} className="block" />
+      <MonoValue value={repo.branch} />
+      {!repo.detached && repo.head && (
+        <>
+          {" "}
+          · <MonoValue value={repo.head} />
+        </>
+      )}
+    </p>
   )
 }
 

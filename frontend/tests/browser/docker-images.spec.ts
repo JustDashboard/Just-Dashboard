@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { CLEANUP, CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
 import { expectPressBox, expectPressBoxes } from "./press-box"
-import { changeRead, nextRound, slowly } from "./instant-fixture"
+import { changedElsewhere, changeRead, holdRead, nextRound, slowly } from "./instant-fixture"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 import { fadedText } from "./faded"
@@ -21,6 +21,15 @@ const row = (page: Page, name: string) =>
   page.locator(`[data-slot=image-list] [data-workspace-name="${name}"]`)
 const bar = (page: Page) => page.getByRole("region", { name: "Chosen images" })
 const reclaim = (page: Page) => page.locator("[data-slot=image-reclaim]")
+
+/** A write in another tab withdraws both shared lists from an open removal. */
+async function changeDocker(page: Page) {
+  const images = page.waitForRequest("**/api/v1/docker/images/")
+  const containers = page.waitForRequest("**/api/v1/docker/containers/")
+  await changedElsewhere(page, "/docker/containers/worker/stop")
+  await Promise.all([images, containers])
+}
+
 // Measured layout waits for the motion and for the fonts it is measured in.
 const settled = async (page: Page) => {
   await risen(page)
@@ -684,6 +693,7 @@ test("an image that is taken into use while its removal is asked about is left o
           ...containers[0],
           id: `c-${name}`,
           name: `uses-${name}`,
+          state: "exited",
           image: name,
           imageId: id,
         })
@@ -692,9 +702,116 @@ test("an image that is taken into use while its removal is asked about is left o
   await runs("mongo:7")
   await nextRound(page)
   await slowly(question).toContainText("One is in use and is left out: mongo:7.")
+  const remove = question.getByRole("button", { name: /^Remove/ })
+  await expect(remove).toBeEnabled()
+
+  // The replacement image list still says both are free. The stopped container
+  // was only in the other list, and even if it is gone now, Mongo was left out.
+  const images = await holdRead(
+    page,
+    "/docker/images/",
+    IMAGES.map((image) =>
+      image.repoTags.includes("postgres:15") ? { ...image, repoTags: ["postgres:15.1"] } : image,
+    ),
+  )
+  const containers = await holdRead(page, "/docker/containers/", CONTAINERS)
+  await changeDocker(page)
+  await expect(remove).toBeDisabled()
+  await expect(question).toContainText("Waiting for Docker")
+  await expect(question).not.toContainText("Remove 2")
+  images()
+  await expect(row(page, "postgres:15.1")).toHaveCount(1)
+  await expect(remove).toBeDisabled()
+  await expect(question).not.toContainText("Remove 2")
+  containers()
+  await expect(question).toContainText("postgres:15.1")
   await question.getByRole("button", { name: "Remove 1", exact: true }).click()
+  await expect(question).toBeHidden()
   await expect.poll(() => mocks.calls.filter((call) => call.startsWith("DELETE"))).toHaveLength(1)
   expect(mocks.calls.join("\n")).toContain("DELETE /docker/images/sha256%3Ac3c3")
+})
+
+test("a row removal waits for the image list too and cannot delete a missing image", async ({
+  page,
+}) => {
+  const mocks = await mockImages(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+  await row(page, "mongo:7").getByRole("button", { name: "Remove", exact: true }).click()
+  const question = page.getByRole("dialog", { name: "Delete image" })
+  const remove = question.getByRole("button", { name: "Delete" })
+  await expect(remove).toBeEnabled()
+
+  const images = await holdRead(
+    page,
+    "/docker/images/",
+    IMAGES.filter((image) => !image.repoTags.includes("mongo:7")),
+  )
+  const containers = await holdRead(page, "/docker/containers/", [])
+  await changeDocker(page)
+  await expect(remove).toBeDisabled()
+  containers()
+  await expect(row(page, "nginx:1.27-alpine").locator("[data-image-containers]")).toHaveText(
+    "2 containers",
+  )
+  await expect(remove).toBeDisabled()
+  images()
+  await expect(row(page, "mongo:7")).toHaveCount(0)
+  await expect(question).toContainText("Check the image list again")
+  await expect(remove).toBeDisabled()
+  expect(mocks.calls.filter((call) => call.startsWith("DELETE"))).toEqual([])
+})
+
+test("an image taken into use during overlapping refreshes stays out of a removal", async ({
+  page,
+}) => {
+  const mocks = await mockImages(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+  const mongo = row(page, "mongo:7")
+  await mongo.getByRole("button", { name: "Remove", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete image" })
+  const remove = dialog.getByRole("button", { name: "Delete" })
+  await expect(remove).toBeEnabled()
+  const imageId = IMAGES.find((image) => image.repoTags.includes("mongo:7"))!.id
+  const oldImages = await holdRead(page, "/docker/images/", IMAGES)
+  const used = await holdRead(page, "/docker/containers/", [
+    { ...CONTAINERS[0], id: "user", name: "uses-mongo-now", imageId },
+  ])
+  await changeDocker(page)
+  used()
+  await expect(mongo.locator("[data-image-containers]")).toContainText("uses-mongo-now")
+  await expect(remove).toBeDisabled()
+  const images = await holdRead(page, "/docker/images/", IMAGES)
+  const containers = await holdRead(page, "/docker/containers/", CONTAINERS)
+  await changeDocker(page)
+  oldImages()
+  images()
+  containers()
+  await expect(dialog).toContainText("Check the image list again")
+  await expect(remove).toBeDisabled()
+  expect(mocks.calls.filter((call) => call.startsWith("DELETE"))).toEqual([])
+})
+
+test("a bulk pull waits for the replacement list instead of using a retired tag", async ({
+  page,
+}) => {
+  const mocks = await mockImages(page, { pull: "finish" })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+  await row(page, "mongo:7").getByRole("checkbox").check()
+  const pull = bar(page).getByRole("button", { name: "Pull 1 image" })
+  await expect(pull).toBeEnabled()
+  const images = await holdRead(
+    page,
+    "/docker/images/",
+    IMAGES.filter((image) => !image.repoTags.includes("mongo:7")),
+  )
+  await changeDocker(page)
+  await expect(pull).toBeDisabled()
+  images()
+  await expect(bar(page)).toBeHidden()
+  expect(mocks.pulls).toBe(0)
 })
 
 test("every image with an update is pulled from the bar, one after another", async ({ page }) => {
@@ -855,6 +972,30 @@ test("reclaim opens safely, fits enlarged text and returns to its launcher", asy
   expect(clipped).toEqual([])
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(start).toBeFocused()
+})
+
+test("an image cleanup waits for review when the selected images change", async ({ page }) => {
+  const mocks = await mockImages(page)
+  await page.goto("/docker/images")
+  await reclaim(page).click()
+  const dialog = page.getByRole("dialog", { name: "Reclaim space" })
+  const go = dialog.getByRole("button", { name: /^Reclaim/ })
+  await expect(go).toBeEnabled()
+  const categories = CLEANUP.categories.map((row) =>
+    row.key === "unused-images" ? { ...row, items: 4 } : row,
+  )
+  await page.route("**/api/v1/docker/cleanup/preview", (route) =>
+    route.fulfill({ json: { ...CLEANUP, categories } }),
+  )
+  // No poll in between: this change reaches the page through the check at the press.
+  await go.click()
+  await expect(dialog).toContainText("The cleanup changed")
+  await expect(go).toBeDisabled()
+  expect(mocks.calls.filter((call) => call.startsWith("POST /docker/cleanup"))).toEqual([])
+  await dialog.getByRole("button", { name: "I have read it" }).click()
+  await go.click()
+  await expect(dialog).toBeHidden()
+  expect(mocks.calls.filter((call) => call.startsWith("POST /docker/cleanup"))).toHaveLength(1)
 })
 
 test("a partial reclaim keeps the refused choice and retries only that operation", async ({

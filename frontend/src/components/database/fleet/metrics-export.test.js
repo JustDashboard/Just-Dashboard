@@ -48,6 +48,10 @@ describe("retention sentences", () => {
     expect(shortens(report, 90)).toBe(false)
   })
 
+  test("replacing an unreadable window resumes pruning, even at the longest offered window", () => {
+    expect(shortens({ retentionDays: 0 }, 90)).toBe(true)
+  })
+
   test("an estimate is the server's, and absent until it can measure", () => {
     expect(windowEstimate(report, 14)).toBe(1_572_864)
     expect(windowEstimate(report, 30)).toBeNull()

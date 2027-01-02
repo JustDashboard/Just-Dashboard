@@ -1,20 +1,49 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fact } from "@/components/fact-line"
 import { JobConsole, RecentJobs, useJobConsole } from "@/components/job-console"
 import { COMPOSE_PARTICIPLE, type ComposeActionKey } from "@/components/docker/stack-state"
 import type { RunCompose } from "@/components/docker/stack-service-verbs"
-import { usePoll } from "@/hooks/use-poll"
-import { get, post } from "@/lib/api"
+import { useJobs } from "@/hooks/use-jobs"
+import { post } from "@/lib/api"
 import type { Job } from "@/lib/types"
 import { useSessionState } from "@/lib/view-state"
 
+export const checkingStacks = "Waiting for Docker to confirm the current stacks."
+export const stacksUnavailable = "Docker could not confirm the current stacks."
+const checkingJobs = "Waiting for Docker to confirm running jobs."
+const jobsUnavailable = "Docker could not confirm running jobs."
+const compact: Record<string, string> = {
+  [checkingStacks]: "Checking stacks…",
+  [stacksUnavailable]: "Stacks unavailable",
+  [checkingJobs]: "Checking jobs…",
+  [jobsUnavailable]: "Jobs unavailable",
+}
+
+/** Use the existing facts line so a command cannot move under a finger as it becomes available. */
+export function useComposeWait(reason?: string) {
+  // A remembered page can already be waiting on its first render. Clear the
+  // timer between reads, but keep the message when a slow read fails.
+  const waiting = Boolean(reason)
+  const [show, setShow] = useState(false)
+  if (!waiting && show) setShow(false)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = window.setTimeout(() => setShow(true), 500)
+    return () => window.clearTimeout(timer)
+  }, [waiting])
+  return show && reason ? (
+    <Fact role="status" aria-label={reason} className="order-first">
+      <span className="sm:hidden">{compact[reason] ?? reason}</span>
+      <span className="max-sm:hidden">{reason}</span>
+    </Fact>
+  ) : null
+}
+
 /** A list press, another tab and this page all hold the same project. */
 export function useRunningCompose(admin: boolean) {
-  const { data, refresh } = usePoll<Job[]>((signal) => get("/jobs/", undefined, signal), 5000, [], {
-    enabled: admin,
-    key: "/jobs",
-  })
+  const { data, refresh, loading, error } = useJobs(admin)
   const jobs = useMemo(
     () =>
       admin && Array.isArray(data)
@@ -22,7 +51,16 @@ export function useRunningCompose(admin: boolean) {
         : [],
     [admin, data],
   )
-  return { jobs, refresh }
+  // A remembered running job still holds its own stack. An old idle list
+  // cannot say a project is free after a command started in another tab.
+  const waiting = !admin
+    ? undefined
+    : error || (!loading && !Array.isArray(data))
+      ? jobsUnavailable
+      : loading
+        ? checkingJobs
+        : undefined
+  return { jobs, refresh, waiting }
 }
 
 /**
@@ -32,7 +70,7 @@ export function useRunningCompose(admin: boolean) {
  */
 export function useComposeJobs(name: string, admin: boolean, onEnd: (job: Job) => void) {
   const prefix = `docker.compose.${name}.`
-  const { jobs, refresh } = useRunningCompose(admin)
+  const { jobs, refresh, waiting } = useRunningCompose(admin)
   const { job, lines, open, attach, dismiss, cancel, running } = useJobConsole({ recentJobs: jobs })
   const [selected, select] = useSessionState(`docker.stack.${name}.job`, "")
   const [starting, setStarting] = useState<{ service?: string; label: string }>()
@@ -83,6 +121,7 @@ export function useComposeJobs(name: string, admin: boolean, onEnd: (job: Job) =
   const run = useCallback<RunCompose>(
     async (action, opts = {}) => {
       if (sending.current || running || active) throw new Error("Compose is already running")
+      if (waiting) throw new Error(waiting)
       sending.current = true
       setStarting({ service: opts.service, label: COMPOSE_PARTICIPLE[action] })
       try {
@@ -108,10 +147,10 @@ export function useComposeJobs(name: string, admin: boolean, onEnd: (job: Job) =
         refresh()
       }
     },
-    [active, attach, name, prefix, refresh, running, select],
+    [active, attach, name, prefix, refresh, running, select, waiting],
   )
 
-  const busy = Boolean(starting || running || active)
+  const busy = Boolean(starting || running || active || waiting)
   const current = running ? job : active
   const action = current?.kind.slice(prefix.length) as ComposeActionKey
   const pending =
@@ -126,6 +165,7 @@ export function useComposeJobs(name: string, admin: boolean, onEnd: (job: Job) =
     run,
     pending,
     busy,
+    waiting,
     console: admin && (
       <>
         <JobConsole

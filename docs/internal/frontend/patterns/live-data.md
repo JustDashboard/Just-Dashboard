@@ -51,7 +51,7 @@ level. Nothing else moves ([`../foundations/motion.md`](../foundations/motion.md
 | --- | --- |
 | The read after a good one failed | keeps the last reading and says *Not updating* beside it (`Stale`); a page says `StaleNotice` with its age and one Refresh |
 | The first read failed | `ErrorState` in the block's place, with Try again |
-| The thing is not there | `MissingThing`: an absence, not a failure |
+| The thing is not there | `MissingThing` replaces its last reading. Loss of access also clears that reading. |
 | The socket dropped | it reconnects with backoff; the head says the figures are the last frame |
 
 A failed poll backs off and keeps asking. It does not clear the block and does not raise a toast
@@ -65,9 +65,9 @@ A block reads only what it draws. A read for something below the fold can wait u
 A read waits for another only when it cannot be asked without it (a project's environment needs the
 project). One that merely might not apply ("is there an sshd at all") is asked beside the other and
 found empty: every step in a chain is another round trip with a skeleton on screen. What a much used
-page asks for first is listed in `lib/read-ahead-pages.ts`, and is asked while its link is being
-pressed; a read that is audited or somebody else's server is never listed, and one that is dear for
-the host is asked with the page's document and not for a link.
+page asks for first is listed in `lib/read-ahead-pages.ts`. A link can ask for inexpensive local
+reads. Audited reads are never listed. Costly reads and connection probes such as the Map inventory
+and a database's live summary wait for an actual visit, even when a link is hovered or focused.
 
 ## Accessibility
 
@@ -80,7 +80,8 @@ state.
 
 `design-system.spec.ts` (*reduced motion is honoured globally*, *a wire pulses …*), the unit tests
 `poll-share.test.js`, `use-poll.test.js`, `answers.test.js`, `recall.test.js`, `shared-reads.test.js`,
-`answers-wiring.test.js`, `current-row.test.js`, `read-ahead.test.js` and `early-reads.test.js`,
+`answers-wiring.test.js`, `current-row.test.js`, `poll-fresh.test.js`, `read-ahead.test.js`,
+`early-reads.test.js` and `session-reads.test.js`,
 `instant-pages.spec.ts` (a page opened again, what is not drawn from memory, each listed page's reads),
 `instant-writes.spec.ts` (what is sent from a page that stands on what it remembers), and the page
 specs that fail a second read and expect the first reading to stay. Whether a block may say Live is review.

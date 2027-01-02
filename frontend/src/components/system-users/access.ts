@@ -1,5 +1,5 @@
 import type { DotTone } from "@/components/status-dot"
-import type { BackupKeptPeer, RootRoute, SystemUser } from "@/lib/types"
+import type { AccountSudo, BackupKeptPeer, RootRoute, SystemUser } from "@/lib/types"
 
 /**
  * What an account's facts mean, in sentences. The server says what it found and
@@ -95,6 +95,15 @@ export function rootSummary(user: Pick<SystemUser, "rootRoutes">): RootSummary {
 /** Anything that reaches root, whether or not this account can use it today. */
 export function reachesRoot(user: Pick<SystemUser, "rootRoutes">) {
   return user.rootRoutes.some((route) => !route.limited)
+}
+
+/** The grant a change was made on. An empty command list grants everything at either active level. */
+export function sudoScope(
+  { username, uid }: Pick<SystemUser, "username" | "uid">,
+  { managed, rules }: AccountSudo,
+) {
+  const ids = rules.filter((rule) => rule.managed).map((rule) => rule.id)
+  return JSON.stringify([username, uid, ids, managed.level, managed.commands])
 }
 
 export type AccountFinding = {

@@ -15,9 +15,35 @@ type statusWriter struct {
 	http.ResponseWriter
 	status int
 	bytes  int
+	// Set by Revalidate: whether a 200 of JSON carries an ETag, and the one
+	// the caller already holds.
+	tagged bool
+	held   string
+	// before is run once, ahead of the first byte of the answer.
+	before func()
+}
+
+// BeforeAnswer has fn run when the handler starts to answer, and not at all if
+// it never does. It is for what has to be true by the time the caller can ask
+// again. It reports false where w is not a request's own writer.
+func BeforeAnswer(w http.ResponseWriter, fn func()) bool {
+	sw := loggedWriter(w)
+	if sw == nil {
+		return false
+	}
+	sw.before = fn
+	return true
+}
+
+func (w *statusWriter) answering() {
+	if fn := w.before; fn != nil {
+		w.before = nil
+		fn()
+	}
 }
 
 func (w *statusWriter) WriteHeader(code int) {
+	w.answering()
 	if w.status == 0 {
 		w.status = code
 	}
@@ -25,6 +51,7 @@ func (w *statusWriter) WriteHeader(code int) {
 }
 
 func (w *statusWriter) Write(b []byte) (int, error) {
+	w.answering()
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}

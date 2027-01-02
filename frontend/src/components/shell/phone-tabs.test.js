@@ -43,9 +43,10 @@ test("pages that need the whole screen, and the way out of those without a head"
     label: "the project",
   })
   expect(wholeScreen("/databases/3/assistant", null)?.leave.href).toBe("/databases/3")
-  // These lead back in a head of their own.
-  for (const page of ["/files/editor", "/remote-desktop/4", "/excalidraw/ab12"])
-    expect(wholeScreen(page, null)).toEqual({ leave: undefined })
+  expect(wholeScreen("/files/editor", null)).toEqual({ leave: undefined })
+  // The address alone cannot tell whether the page has loaded its way back.
+  expect(wholeScreen("/excalidraw/1", null)).toBeUndefined()
+  expect(wholeScreen("/remote-desktop/4", null)).toBeUndefined()
   // A machine's page is a reading until its console is open.
   expect(wholeScreen("/vms/libvirt/demo", null)).toBeUndefined()
   expect(wholeScreen("/vms/libvirt/demo", "console")).toBeDefined()

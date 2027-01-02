@@ -6,16 +6,19 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react"
 import { FloatingBar, SaveKey } from "@/components/floating-bar"
+import { useWaiting } from "@/components/answered"
 import { DiscardDialog } from "@/components/discard-guard"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import { Button } from "@/components/ui/button"
 import { INLINE_LINK } from "@/components/inline-link"
+import { keyOwnedElsewhere } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import { showFault, useFaultName } from "@/components/settings/save-bar-fault"
 import { appliesLine, pendingLine, type SettingApplies } from "@/components/settings/save-bar-words"
@@ -91,6 +94,7 @@ type EntryState = {
 type EntryActions = {
   /** Resolves true when the form's save went through. */
   save: () => Promise<boolean>
+  saveLast?: boolean
   discard?: () => void
 }
 
@@ -161,9 +165,13 @@ export function SaveBarProvider({
   guard,
   guardEdits = [],
   showBar = true,
+  onReveal,
 }: {
-  children: React.ReactNode
+  /** Forms that must stay fixed through successive writes can lock their fields for the whole Save. */
+  children: React.ReactNode | ((saving: boolean) => React.ReactNode)
   guard?: "page" | "view"
+  /** Show a retained settings view before the bar focuses a field in it. */
+  onReveal?: () => void
   /** Other edited sections covered by the question. Save and Discard remain their own. */
   guardEdits?: string[]
   /** Keep the leave guard on a retained view while its bar and shortcuts are hidden. */
@@ -227,9 +235,17 @@ export function SaveBarProvider({
     // One after another, in page order: two forms on one page write the same
     // configuration, and the second has to be sent after the first's
     // revision came back.
+    // A write that changes the page's address would unmount any refused drafts.
+    // Hold it until the other forms have all succeeded, regardless of mount order.
+    const last: string[] = []
     for (const [id] of dirty) {
-      const ok = await actions.current.get(id)?.current.save()
-      if (!ok) everyone = false
+      const action = actions.current.get(id)?.current
+      if (action?.saveLast) last.push(id)
+      else if (!(await action?.save())) everyone = false
+    }
+    for (const id of last) {
+      if (!everyone) break
+      everyone = Boolean(await actions.current.get(id)?.current.save())
     }
     setPhase(everyone ? "saved" : "idle")
   }, [showBar])
@@ -244,7 +260,7 @@ export function SaveBarProvider({
 
   return (
     <SaveBarContext.Provider value={value}>
-      {children}
+      {typeof children === "function" ? children(phase === "saving") : children}
       {guard && (
         <SettingsExit
           view={guard === "view"}
@@ -262,6 +278,7 @@ export function SaveBarProvider({
           phase={phase}
           saved={saved}
           inline={inline}
+          onReveal={onReveal}
           onSave={() => void saveAll()}
           onDiscard={() => {
             for (const [id, entry] of Object.entries(entries))
@@ -285,11 +302,17 @@ export function useSaveBarEntry(
 ): (() => Promise<void>) | undefined {
   const bar = useContext(SaveBarContext)
   const id = useId()
+  // The bar and its keyboard shortcut live outside the inert form. Keep the edit counted,
+  // but hold the whole Save until the server has answered for this form too.
+  const waiting = useWaiting("save")
+  const invalid = waiting || state.invalid
+  const note = waiting ? "waiting for the server" : state.note
   const ref = useRef(entryActions)
   useEffect(() => {
-    ref.current = entryActions
+    // A previous form in the same Save may have taken time to answer.
+    ref.current = invalid ? { ...entryActions, save: async () => false } : entryActions
   })
-  const { name, dirty, changes, saving, invalid, applies, verb, note, form } = state
+  const { name, dirty, changes, saving, applies, verb, form } = state
   useEffect(() => {
     if (!bar || !enabled) return
     bar.register(id, { name, dirty, changes, saving, invalid, applies, verb, note, form }, ref)
@@ -306,6 +329,7 @@ function SaveBar({
   phase,
   saved,
   inline,
+  onReveal,
   onSave,
   onDiscard,
 }: {
@@ -313,6 +337,7 @@ function SaveBar({
   phase: Phase
   saved: EntryState[]
   inline?: boolean
+  onReveal?: () => void
   onSave: () => void
   onDiscard: () => void
 }) {
@@ -320,6 +345,24 @@ function SaveBar({
   const dirty = all.filter((entry) => entry.dirty)
   const wrong = dirty.find((entry) => entry.invalid)
   const field = useFaultName(wrong?.form)
+  // A URL-backed view may still be hidden on the next animation frame.
+  // Follow its render and only focus the form the reader asked for.
+  const pendingFault = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const form = pendingFault.current
+    if (!form) return
+    if (form === wrong?.form && form.closest("[hidden], [inert]")) return
+    pendingFault.current = null
+    if (form === wrong?.form) showFault(form)
+  })
+  const fix = () => {
+    const form = wrong?.form
+    if (!form) return
+    if (onReveal && form.closest("[hidden], [inert]")) {
+      pendingFault.current = form
+      onReveal()
+    } else showFault(form)
+  }
   const saving = phase === "saving" || all.some((entry) => entry.saving)
   const visible = dirty.length > 0 || phase !== "idle"
   // A review can open after Save has become disabled and lost focus. Keep
@@ -330,6 +373,7 @@ function SaveBar({
     if (dirty.length === 0) return
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        if (event.defaultPrevented || keyOwnedElsewhere()) return
         event.preventDefault()
         onSave()
       }
@@ -371,7 +415,7 @@ function SaveBar({
         !done && !note && wrong?.form ? (
           <button
             type="button"
-            onClick={() => wrong.form && showFault(wrong.form)}
+            onClick={fix}
             // Its press box grows up over the headline, which is only words:
             // centred on a line this small it would lie over Discard and Save
             // where the bar wraps.

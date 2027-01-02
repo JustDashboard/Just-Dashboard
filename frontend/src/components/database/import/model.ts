@@ -76,9 +76,16 @@ export function importStage(
     )
   if (read === "loading") return copy("Checking the subscription and lag…")
   if (read === "failed") return copy("Refresh the import before cutting over.")
-  if (canCutOver(live))
-    return stage(3, "Ready to cut over?", "Stop writes to the source before cutting over.", true)
   const { subscription, lag } = live
+  if (canCutOver(live))
+    return lag?.bytes === 0
+      ? stage(3, "Ready to cut over?", "Stop writes to the source before cutting over.", true)
+      : stage(
+          3,
+          "Ready for the final catch-up?",
+          "Stop writes to the source first. Cutover waits up to 15 minutes for the last changes.",
+          true,
+        )
   if (!subscription?.exists) return copy("Check the subscription on this server before continuing.")
   if (!subscription.enabled || !subscription.applying || (lag?.exists && !lag.active))
     return copy("Replication is paused. Check the subscription and its worker before continuing.")
@@ -90,9 +97,7 @@ export function importStage(
   if (!subscription.tables.length) return copy("Waiting for the first tables.")
   if (live.sourceError || !lag?.exists)
     return copy("Wait for the source to report its replication lag.")
-  return copy(
-    "The target is catching up. When ready to switch, stop writes to the source and wait for the lag to clear.",
-  )
+  return copy("Wait for the target to confirm its position on the source.")
 }
 
 /** The word for where an import is, and the dot it wears. */
@@ -163,7 +168,8 @@ export function tableStateTone(state: DbSubscriptionState): DotTone {
 export function lagWords(lag: DbSlotLag | undefined): string {
   if (!lag) return "—"
   if (!lag.exists) return "no slot"
-  if (lag.bytes <= 0) return "caught up"
+  if (!knownLag(lag)) return "waiting for confirmation"
+  if (lag.bytes === 0) return "caught up"
   return `${bytes(lag.bytes)} behind`
 }
 
@@ -201,20 +207,36 @@ export function progressWords(progress: DbCopyProgress | undefined): string {
   return parts.length > 0 ? parts.join(" · ") : "Starting"
 }
 
-/** Every table has been copied and the target is applying changes. */
+/** Every table in a nonempty subscription has been copied. */
 export function copyFinished(live: Pick<DbImportLive, "subscription">): boolean {
   const state = live.subscription
   return Boolean(state?.exists && state.tables.length > 0 && state.ready === state.tables.length)
 }
 
-/** The server checks the tables again and waits for the final writes after
- * the operator confirms that they have stopped. */
+function knownLag(lag: DbSlotLag): boolean {
+  return Number.isInteger(lag.bytes) && lag.bytes >= 0
+}
+
+/** Other databases advance the live WAL position too. A healthy subscription
+ * can finish against the fixed position the server takes after confirmation. */
+function readyForCatchUp(live: Pick<DbImportLive, "subscription" | "lag">): boolean {
+  const { subscription, lag } = live
+  return Boolean(
+    copyFinished(live) &&
+    subscription?.enabled &&
+    subscription.applying &&
+    lag?.exists &&
+    lag.active &&
+    knownLag(lag),
+  )
+}
+
 export function canCutOver(live: DbImportLive): boolean {
   return (
     live.import.mode === "replication" &&
     live.import.status === "replicating" &&
     !live.sourceError &&
-    replicationPath(live).settled
+    readyForCatchUp(live)
   )
 }
 
@@ -254,14 +276,7 @@ export function replicationPath(live: Pick<DbImportLive, "subscription" | "lag">
     subscribed,
     applying: Boolean(subscription?.applying),
     arriving: subscribed && !idle && (ready < total || behind),
-    settled: Boolean(
-      copyFinished(live) &&
-      subscription?.enabled &&
-      subscription.applying &&
-      lag?.exists &&
-      lag.active &&
-      lag.bytes === 0,
-    ),
+    settled: readyForCatchUp(live) && lag?.bytes === 0,
     lag: idle
       ? { words: lagWords(lag), tone: "warning", note: "the slot is not in use" }
       : { words: lagWords(lag), tone: "default" },

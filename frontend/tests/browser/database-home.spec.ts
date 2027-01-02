@@ -959,7 +959,12 @@ test("a stopped database keeps its home, is asked nothing, and Start brings it b
   await menu(page).click()
   await expect(page.getByRole("menuitem", { name: "Starting…" })).toBeDisabled()
   await page.keyboard.press("Escape")
-  expect(home.sent).toEqual([{ request: "POST 1/power", body: { action: "start" } }])
+  expect(home.sent).toEqual([
+    {
+      request: "POST 1/power",
+      body: { action: "start", expectedTarget: { containerId: "abc123" } },
+    },
+  ])
 
   starting.release()
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
@@ -1027,7 +1032,12 @@ test("Stop is confirmed with the server named, and the home follows it down", as
   stopping.release()
   await expect(page.getByText("shop is stopped")).toBeVisible()
   await expect(state).toContainText("2 deployment environments are bound to it")
-  expect(home.sent).toEqual([{ request: "POST 1/power", body: { action: "stop" } }])
+  expect(home.sent).toEqual([
+    {
+      request: "POST 1/power",
+      body: { action: "stop", expectedTarget: { containerId: "abc123" } },
+    },
+  ])
   await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible()
 })
 
@@ -1095,7 +1105,7 @@ test("a change in flight is still said after a reload, and Start is not offered 
   await menu(page).click()
   await expect(page.getByRole("menuitem", { name: "Starting…" })).toBeDisabled()
   await page.keyboard.press("Escape")
-  expect(posts).toEqual([{ action: "start" }])
+  expect(posts).toEqual([{ action: "start", expectedTarget: { containerId: "abc123" } }])
 
   // Nobody here is waiting on the request any more: the change ends when the
   // server reads the state a start settles in.

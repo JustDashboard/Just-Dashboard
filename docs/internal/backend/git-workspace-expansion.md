@@ -47,6 +47,9 @@ No CI workflows, release changes, commits or pushes are part of this request.
   conflict records the selected gitlink in the parent index; update the child checkout afterward.
   `/operation/start` accepts merge, cherry-pick or revert, starts from a clean tree and keeps conflicts.
   Continue rejects unmerged entries. Abort is destructive with ordinary confirmation.
+  With the optional `expectedCheckout` from [status](git-backups-users.md#git-working-copies),
+  both use the operation from the verified reading under the checkout lock. A different
+  operation or tip returns `409 checkout_changed` before Git is asked to act.
 - `/patch` and `/patch/stage` expose and apply selectable raw diff line IDs. The server reconstructs
   the selected index content from its own snapshot, verifies the version and runs `git apply --cached`
   with stdin. Unstaging reverses the selection without writing the working file. File content is
@@ -82,7 +85,9 @@ No CI workflows, release changes, commits or pushes are part of this request.
   is deleted through `POST /git/repository/delete` instead: `git worktree remove --force` in its
   repository, behind the worktree's directory name as a typed phrase, with what is uncommitted in it
   counted first by `GET /git/removal` (see [Git working copies](git-backups-users.md#git-working-copies)).
-- Remote URL edits and set/unset upstream use validated explicit argv. Clone optionally selects a
+- Remote URL edits and set/unset upstream use validated explicit argv. Clone audit records omit
+  URL credentials, queries and fragments. A malformed address is left out even on refusal.
+  Clone optionally selects a
   branch/tag, shallow depth (1–100,000) and up to 100 sparse directories. Sparse setup failure leaves
   the new clone in place and reports its path. Graph pages contain up to 500 commits and reach 5,000 deep, with
   literal search and ref filtering; the Git page's graph loads them as one windowed scroll. Comparison file lists and diffs use frozen base/head SHAs. Message-only amend is
@@ -123,11 +128,12 @@ Patches import changes, not email authorship or a commit series.
 ## Provider accounts
 
 GitHub retains its existing per-owner `gh` authentication. Its preview adds changed-file patches,
-conversation pages, comment/approve/request-changes reviews tied to the viewed head, and Actions job/step
+conversation pages, reviews tied to the viewed repository, base branch and head, and Actions job/step
 logs. Comments and reviews are written in the box under a request's conversation: a comment posts
 straight to the conversation, and an approval or a request for changes uses the normal confirmation
-dialog, naming the commit it is published against. No workflow creation or modification is
-performed. See [`processes-terminal-github.md`](processes-terminal-github.md#github-sign-in).
+dialog, naming the repository, base branch and commit. The server verifies the CLI's current default
+and the numbered pull before merging, checking out or publishing a review. Workflow definitions stay
+unchanged. See [`processes-terminal-github.md`](processes-terminal-github.md#github-sign-in).
 
 The More menu's **GitLab and Gitea** opens `forgex` request management. A `system.admin` account connects
 an HTTPS base URL (with an optional server subpath), project path and token. HTTP is accepted only for
@@ -137,6 +143,14 @@ The whole credential record is sealed with `auth.Sealer` under a settings key de
 checkout path and Linux UID. The public response never includes the token. Moving a checkout or changing
 its owner requires reconnection. Disconnect removes the saved connection; it does not revoke the token
 on the provider. Git SSH keys and credential helpers remain the source of clone/push authentication.
+
+`GET /git/forge/` returns a `revision` even for an unconfigured checkout. It identifies the settings
+key and sealed record, so replacing just the token changes it. Setup, disconnect and the request
+routes take that value as the optional `expectedAccount` query parameter. A mismatch returns
+`409 forge_account_changed` before contacting the provider. Setup and disconnect also compare the
+stored record in the write itself. This leaves a concurrent replacement intact even if it arrived
+while the provider was verifying the token. Clients that omit the parameter continue to address
+the current account by checkout path.
 
 Both adapters list/page requests, show descriptions/diffs/conversations, open new requests, comment,
 approve and merge. Gitea additionally offers request-changes reviews; GitLab uses comments for that
@@ -165,8 +179,9 @@ ambiguity, existing/gone upstreams, detached HEAD, lookup failures and preservat
 back, including a folder holding only untracked copies of what the pull adds, which then goes on to
 Discard; `hostexec/owned_test.go` proves `GiveBack` will not follow a link out of the tree.
 `TestLFSLifecycleUsesRepositoryConfig` needs `git-lfs` on PATH and uses only a temporary repository.
-GitHub tests replace the CLI runner; GitLab/Gitea tests use local HTTP fixtures to prove payloads,
-credential isolation, encryption, head checks and redirect refusal. They do not post live reviews.
+GitHub tests replace the CLI runner. GitLab/Gitea tests use local HTTP fixtures to prove payloads,
+credential isolation, encryption, account replacement during verification, head checks and redirect
+refusal. They do not post live reviews.
 
 Frontend verification is lint, `bunx tsc --noEmit`, `bun test src`, production build and the Git browser
 specs (`git-ui.spec.ts`, `git-features.spec.ts`) plus `design-system.spec.ts`, against the freshly built

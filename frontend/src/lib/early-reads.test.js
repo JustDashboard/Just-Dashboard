@@ -9,14 +9,21 @@ afterEach(() => Object.assign(globalThis, real))
 /** Runs the document's script at an address, as the browser would. */
 function load(pathname, answer = async () => new Response("[]")) {
   const sent = []
-  globalThis.window = globalThis
+  globalThis.window = {}
   globalThis.fetch = (url, init) => {
     sent.push([url, init])
     return answer(url)
   }
-  new Function("location", "window", earlyReadsScript("/api/v1"))({ pathname }, globalThis)
+  const url = new URL(pathname, "https://box.test")
+  new Function("location", "window", earlyReadsScript("/api/v1"))(url, globalThis.window)
   return sent
 }
+
+test("before the page loads, staging needs its id before any scoped reads", () => {
+  const sent = load("/deploy/7/logs?range=1h&env=staging#actions")
+  expect(sent.map(([url]) => url)).toEqual(["/api/v1/deploy/7/environments"])
+  expect(earlyReads().map(([address]) => address)).toEqual(["/deploy/7/environments"])
+})
 
 test("the document asks for what the page at its address will ask for first", () => {
   const nobody = () => false

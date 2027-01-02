@@ -5,11 +5,9 @@ import { useNow } from "@/hooks/use-now"
 import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { ArrowRight } from "@/components/icons"
-import { get, post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { useAuth, useReadSession } from "@/hooks/use-auth"
 import type { DeploymentEngineRun, RollbackWatch, RollbackWatchResponse } from "@/lib/types"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
@@ -20,6 +18,12 @@ import type { Tone } from "@/components/tone"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/confirm-dialog"
 import { WireMark, WireNode } from "@/components/wire/wire"
+import { useReleaseWindow } from "@/components/deploy/use-release-window"
+import {
+  awaitingDecision,
+  decideRelease,
+  decisionTarget,
+} from "@/components/deploy/release-decision"
 import {
   answeredWords,
   failedWords,
@@ -64,15 +68,22 @@ export function ReleaseWatch({
   onChange?: () => void
 }) {
   const { can } = useAuth()
+  const session = useReadSession()
   const router = useRouter()
   const [acting, setActing] = useState<"keep" | null>(null)
-  const { base, watch, now } = state
-  const { confirm, dialog } = useConfirm(undefined, watch)
+  const { base, watch, now, ready } = state
+  const { confirm, dialog } = useConfirm(state, state)
 
   const rollBack = () =>
-    confirm((watch) => ({
+    confirm(({ watch, base, ready, refresh }) => ({
       title: "Roll back instantly",
-      description: (
+      comesTo: decisionTarget(watch),
+      held: !ready || !awaitingDecision(watch),
+      description: !ready ? (
+        "Waiting for the server to confirm which release is on watch."
+      ) : !awaitingDecision(watch) ? (
+        "This window no longer accepts a rollback."
+      ) : (
         <>
           Traffic goes back to release #{watch.warmReleaseNumber}&apos;s warm container, which has
           {watch.warmRunning
@@ -86,7 +97,12 @@ export function ReleaseWatch({
       confirmLabel: "Roll back",
       workingLabel: "Rolling back…",
       action: async () => {
-        const run = await post<DeploymentEngineRun>(`${base}/rollback`)
+        const run = await decideRelease<DeploymentEngineRun>(
+          base,
+          watch,
+          "rollback",
+          session,
+        ).finally(refresh)
         onChange?.()
         router.push(`/deploy/${projectId}/runs/${run.id}`)
       },
@@ -95,20 +111,20 @@ export function ReleaseWatch({
   const keep = async () => {
     setActing("keep")
     try {
-      await post(`${base}/keep`)
+      const closed = await decideRelease<RollbackWatch>(base, watch, "keep", session)
       notify.success(
-        `Kept release #${watch.releaseNumber}; release #${watch.warmReleaseNumber} was removed`,
+        `Kept release #${closed.releaseNumber}; release #${closed.warmReleaseNumber} was removed`,
       )
-      state.refresh()
       onChange?.()
     } catch (error) {
       notify.error("Could not keep the release", error)
     } finally {
+      state.refresh()
       setActing(null)
     }
   }
 
-  const actionable = watch.state === "watching" && !watch.rollbackRunId
+  const actionable = awaitingDecision(watch)
   const lead = watchLead(watch)
   return (
     <Panel data-testid="release-watch">
@@ -131,7 +147,7 @@ export function ReleaseWatch({
                       variant="outline"
                       size="sm"
                       pending={acting === "keep"}
-                      disabled={acting !== null}
+                      disabled={!ready || acting !== null}
                       onClick={() => void keep()}
                     >
                       Keep release #{watch.releaseNumber}
@@ -141,7 +157,7 @@ export function ReleaseWatch({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={acting !== null}
+                      disabled={!ready || acting !== null}
                       onClick={rollBack}
                     >
                       Roll back instantly
@@ -196,15 +212,10 @@ export type ReleaseWatchState = ReturnType<typeof useReleaseWatch>
  */
 export function useReleaseWatch(projectId: number, environmentId: number, enabled: boolean) {
   const base = `/deploy/${projectId}/environments/${environmentId}/rollback-watch`
-  const read = usePoll(
-    (signal) => get<RollbackWatchResponse>(base, undefined, signal),
-    4000,
-    [base],
-    { enabled },
-  )
-  const watch = read.data?.watch ?? null
+  const { data, ready, refresh } = useReleaseWindow<RollbackWatchResponse>(base, 4000, enabled)
+  const watch = data?.watch ?? null
   const now = useNow(1000, Boolean(watch) && watch?.state !== "closed")
-  return { base, watch, now, shown: watchShown(watch, now), refresh: read.refresh }
+  return { base, watch, now, ready, shown: watchShown(watch, now), refresh }
 }
 
 /**

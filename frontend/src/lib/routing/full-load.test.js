@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { freshReading } from "@/hooks/use-poll"
+import { answers } from "@/lib/answers"
+import { get, put } from "@/lib/api"
 import { writes } from "@/lib/in-turn"
 import { holdsTyped } from "@/lib/view-state"
 import { holdTab, tabIsHeld } from "./full-load"
@@ -32,6 +35,43 @@ test("so does a write that is still out, an upload among them", () => {
   expect(tabIsHeld()).toBe(true)
   ended()
   expect(tabIsHeld()).toBe(false)
+})
+
+test("a bookmark save holds the tab from fresh's GET through the PUT", async () => {
+  const real = globalThis.fetch
+  const reading = Promise.withResolvers()
+  const writing = Promise.withResolvers()
+  const asked = Promise.withResolvers()
+  globalThis.fetch = async (_url, init) => {
+    if (init.method === "PUT") return writing.promise
+    asked.resolve()
+    return reading.promise
+  }
+  try {
+    const pending = freshReading(
+      (signal) => get("/files/places", undefined, signal),
+      { answered: false },
+      answers.session(),
+      "write",
+    )
+    await asked.promise
+    const duringRead = tabIsHeld()
+    reading.resolve(Response.json({ bookmarks: [] }))
+    const places = await pending
+    const beforeWrite = tabIsHeld()
+    const sent = put("/files/bookmarks", places)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const duringWrite = tabIsHeld()
+    writing.resolve(new Response(null, { status: 204 }))
+    await sent
+    expect(duringRead).toBe(true)
+    expect(beforeWrite).toBe(true)
+    expect(duringWrite).toBe(true)
+    expect(tabIsHeld()).toBe(false)
+  } finally {
+    globalThis.fetch = real
+    answers.forget()
+  }
 })
 
 test("and whatever would have the browser ask before it leaves", () => {

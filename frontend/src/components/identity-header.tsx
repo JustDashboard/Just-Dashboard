@@ -806,6 +806,7 @@ export function IdentityVerbs({ verbs, name }: { verbs: Verb[]; name: string }):
       <Button
         size="sm"
         disabled={lead.disabled}
+        aria-description={lead.disabled ? lead.reason : undefined}
         aria-label={lead.short ? lead.label : undefined}
         onClick={lead.run}
       >

@@ -2,8 +2,7 @@
 
 import { diffCounts } from "@/lib/line-diff"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { usePhoneScreen } from "@/hooks/use-mobile"
-import { watchPhoneBack } from "@/hooks/use-phone-overlay"
+import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import {
   ArrowCircleUp,
   ClockRewind,
@@ -115,7 +114,6 @@ export function StackHistoryView({
     [stack, epoch],
   )
   const records = useMemo(() => data ?? [], [data])
-  const phone = usePhoneScreen()
   const panes = useRef<HTMLDivElement>(null)
   const back = useRef<HTMLButtonElement>(null)
   const moveFocus = useRef(false)
@@ -123,6 +121,14 @@ export function StackHistoryView({
     moveFocus.current = true
     setShown("list")
   }, [])
+  const visibleBack = usePhonePaneBack(returnToList)
+  const backRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      back.current = node
+      visibleBack(node)
+    },
+    [visibleBack],
+  )
 
   // Only hand off focus when the control that opened the other pane
   // disappears. The bar and a side-by-side rail keep their own focus.
@@ -135,10 +141,6 @@ export function StackHistoryView({
         ?.querySelector<HTMLButtonElement>('button[data-workspace-item][aria-current="true"]')
         ?.focus()
   }, [shown])
-  useLayoutEffect(() => {
-    if (phone && shown === "record" && back.current?.getClientRects().length)
-      return watchPhoneBack(returnToList)
-  }, [phone, shown, returnToList])
 
   if (error && !data)
     return (
@@ -206,7 +208,7 @@ export function StackHistoryView({
               now={now}
               productOf={productOf}
               onRestore={onRestore}
-              backRef={back}
+              backRef={backRef}
               onBack={returnToList}
             />
           ) : (

@@ -13,6 +13,7 @@ import {
 import { post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { forgeRepository, type RepoPulls } from "@/lib/git-repos"
+import { listedPull } from "@/lib/git-pull-target"
 import { canTest, cleanupFailed, previewHeld, previewOutOfDate } from "@/lib/pull-requests"
 import { notify } from "@/lib/toast"
 import type { DeploymentEngineRun, DeploymentPreview, GitPullRequest, GitRepo } from "@/lib/types"
@@ -151,11 +152,18 @@ export function RepoCard({
 
   const verbsFor = (p: GitPullRequest): Verb[] => {
     const verbs: Verb[] = []
-    const built = p.preview
+    const listed = !pulls?.error && listedPull(p, pulls)
+    const built = listed ? listed.preview : undefined
     // Held while its preview is ready at this commit, building, closing or
     // waiting on a failed cleanup: the Overview's rule, so the two pages
     // never disagree about whether pressing it builds anything.
-    if (can("system.admin") && deployments.length > 0 && canTest(p) && !previewHeld(built)) {
+    if (
+      listed &&
+      can("system.admin") &&
+      deployments.length > 0 &&
+      canTest(p) &&
+      !previewHeld(built)
+    ) {
       verbs.push({
         key: "test",
         label: previewOutOfDate(built) ? "Update preview" : "Test this pull request",
@@ -425,7 +433,7 @@ export function RepoCard({
       {testing && can("system.admin") && (
         <TestCheckoutPull
           pull={testing}
-          deployments={deployments}
+          deployments={!pulls?.error && listedPull(testing, pulls) ? deployments : []}
           preview={testing.preview}
           onClose={() => setTesting(undefined)}
           onRefresh={changed}
@@ -437,8 +445,7 @@ export function RepoCard({
           onOpenChange={(o) => !o && setMerging(undefined)}
           repoPath={repo.path}
           pull={merging}
-          repository={pulls?.repository ?? forge?.slug}
-          headSha={merging.headSha}
+          current={pulls?.error ? undefined : listedPull(merging, pulls)}
           onMerged={changed}
         />
       )}

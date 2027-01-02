@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store/storetest"
 )
 
@@ -39,6 +43,91 @@ func gwLive(t *testing.T, handle int, counters map[string][2]uint64) liveCounter
 
 func quietTelemetry(db *sql.DB) *gatewayTelemetry {
 	return newGatewayTelemetry(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func TestGatewayGETReadsLiveCountersAfterARecorderSample(t *testing.T) {
+	h := newGwHost(t)
+	sp := emptySpec()
+	sp.NextID = 2
+	sp.Forwards = []ForwardSpec{{ID: 1, Name: "web", Protocol: "tcp", Ports: "8080", Target: "10.0.0.5", SourceNAT: "never", Enabled: true}}
+	h.seed(t, sp)
+	bin := hostexectest.Tools(t, map[string]string{
+		"nft": `case "$*" in
+  "-t -j list ruleset") echo '{"nftables":[]}' ;;
+  "-t -j list table inet jd_gateway") read -r table < "$PATH/live"; echo "$table" ;;
+  *) exit 1 ;;
+esac`,
+	})
+	prev := run
+	run = func(ctx context.Context, name string, args ...string) (string, error) {
+		if name == "nft" {
+			return runOnHost(ctx, name, args...)
+		}
+		return prev(ctx, name, args...)
+	}
+	t.Cleanup(func() { run = prev })
+	packets := func(n uint64) {
+		t.Helper()
+		table := gwTableJSON(5, map[string][2]uint64{"forward:1": {n, n * 10}})
+		if err := os.WriteFile(filepath.Join(bin, "live"), []byte(table+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want uint64) {
+		t.Helper()
+		view, err := h.Gateway(hostexec.WithSharedReads(t.Context()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := view.Forwards[0]
+		if f.Packets != want || f.Total.Packets != want || f.Total.Bytes != want*10 || f.Total.Resets != 0 {
+			t.Fatalf("want %d packets with no reset, got %d and total %+v", want, f.Packets, f.Total)
+		}
+	}
+	packets(100)
+	check(100)
+	packets(110)
+	h.telemetry.observeCounters(t.Context())
+	if got := h.telemetry.rows["forward:1"].LivePackets; got != 110 {
+		t.Fatalf("recorder saw %d packets", got)
+	}
+	packets(115)
+	check(115)
+}
+
+func TestCounterTotalsWhenTheRecorderOvertakesAPage(t *testing.T) {
+	h := newGwHost(t)
+	const key = "forward:1"
+	set := func(n uint64) {
+		h.first("nft -t -j list table inet jd_gateway", gwTableJSON(5, map[string][2]uint64{key: {n, n * 10}}), nil)
+	}
+	set(100)
+	page := readLiveCounters(t.Context())
+	// The page still has to read the host's other chains before it computes
+	// totals. The recorder can sample the same generation in between.
+	set(110)
+	h.telemetry.observeCounters(t.Context())
+	if got := h.telemetry.total(key, page); got.Packets != 110 || got.Bytes != 1100 || got.Resets != 0 {
+		t.Fatalf("the older reading looked like a reset: %+v", got)
+	}
+	set(5)
+	if got := h.telemetry.total(key, readLiveCounters(t.Context())); got.Packets != 115 || got.Bytes != 1150 || got.Resets != 1 {
+		t.Fatalf("missed an actual reset: %+v", got)
+	}
+	// A reset can also be visible only in the byte count, just as in fold.
+	h.first("nft -t -j list table inet jd_gateway", gwTableJSON(5, map[string][2]uint64{key: {111, 900}}), nil)
+	if got := h.telemetry.total(key, readLiveCounters(t.Context())); got.Packets != 221 || got.Bytes != 2000 || got.Resets != 1 {
+		t.Fatalf("missed a reset of the byte counter: %+v", got)
+	}
+	// The larger page reading is now from before a same-handle reset.
+	// Adding it to the carried 110 would count the old traffic twice.
+	set(120)
+	page = readLiveCounters(t.Context())
+	set(5)
+	h.telemetry.observeCounters(t.Context())
+	if got := h.telemetry.total(key, page); got.Packets != 115 || got.Bytes != 1150 || got.Resets != 1 {
+		t.Fatalf("an older counter was added after the reset: %+v", got)
+	}
 }
 
 func TestCounterTotalsCarryAcrossGenerations(t *testing.T) {

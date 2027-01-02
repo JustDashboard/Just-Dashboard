@@ -132,6 +132,10 @@ upgrade): it attaches to a job by id and resumes from the last line it saw, so a
 costs nothing and a console opened late shows everything from the beginning. `RecentJobs` lists the
 ones that ran recently, so a job started before lunch can be read after it.
 
+`useJobs` shares one five-second read of `/jobs/`. While a write refreshes that list, an open
+console keeps the previous reading and its Stop dialog. A running Compose or certbot job
+continues to hold its controls until the replacement list reports that it finished.
+
 **ConsoleView** (`components/console-view.tsx`) is the one console: `ConsoleView({ title, label?,
 state: "running" | "ok" | "failed" | "cancelled", detail?, note?, lines: { key, line, prefix? }[],
 dropped?, error?, empty?, onCancel?, onDismiss?, rise?, className? })`, each `line` a transcript

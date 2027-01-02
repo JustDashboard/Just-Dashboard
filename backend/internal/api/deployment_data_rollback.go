@@ -191,8 +191,9 @@ func (o *dataCopyOwner) Start(ctx context.Context) {
 	safego.Go(ctx, nil, "data rollback copies", func(ctx context.Context) {
 		ticker := time.NewTicker(o.every)
 		defer ticker.Stop()
+		quiet := o.server.dockerQuiet(10*time.Minute, o.every)
 		for {
-			o.pass(ctx)
+			o.pass(ctx, quiet)
 			select {
 			case <-ctx.Done():
 				return
@@ -249,7 +250,7 @@ func (s *Server) liveDataCopies(ctx context.Context) map[string]bool {
 	return keep
 }
 
-func (o *dataCopyOwner) pass(ctx context.Context) {
+func (o *dataCopyOwner) pass(ctx context.Context, quiet *dockerQuiet) {
 	store := o.server.modules.deployRuns
 	if waiting, err := store.DataCopiesInState(ctx, deploy.DataCopyWaiting); err == nil {
 		for _, copy := range waiting {
@@ -303,32 +304,23 @@ func (o *dataCopyOwner) pass(ctx context.Context) {
 			}
 		}
 	}
-	o.sweepOrphans(ctx)
+	o.sweepOrphans(ctx, quiet)
 }
 
 // sweepOrphans removes what a copy made whose row no longer says it is
 // waiting, restoring or ready: one removed while its restore was finishing,
 // or a project deleted with its copies.
-func (o *dataCopyOwner) sweepOrphans(ctx context.Context) {
-	docker := o.server.modules.docker
-	if docker == nil {
+func (o *dataCopyOwner) sweepOrphans(ctx context.Context, quiet *dockerQuiet) {
+	if o.server.modules.docker == nil {
 		return
 	}
-	containers, err := docker.ListContainersWithLabels(ctx, map[string]string{"io.just-dashboard.managed": "true"})
+	var rows string
+	if err := o.server.Store.PreparedRow(ctx, `SELECT COALESCE(group_concat(id||state),'') FROM deploy_data_copies`).Scan(&rows); err == nil && !quiet.due(time.Now(), rows) {
+		return
+	}
+	ids, err := o.server.labelledRows(ctx, dataCopyLabel)
 	if err != nil {
-		return
-	}
-	volumes, _ := docker.ListVolumes(ctx)
-	ids := map[int64]bool{}
-	for _, item := range containers {
-		if id, err := strconv.ParseInt(item.Labels[dataCopyLabel], 10, 64); err == nil && id > 0 {
-			ids[id] = true
-		}
-	}
-	for _, volume := range volumes {
-		if id, err := strconv.ParseInt(volume.Labels[dataCopyLabel], 10, 64); err == nil && id > 0 {
-			ids[id] = true
-		}
+		quiet.failedPass()
 	}
 	for id := range ids {
 		copy, err := o.server.modules.deployRuns.DataCopy(ctx, id)
@@ -336,10 +328,12 @@ func (o *dataCopyOwner) sweepOrphans(ctx context.Context) {
 			continue
 		}
 		if err != nil && !errors.Is(err, deploy.ErrDataCopyNotFound) {
+			quiet.failedPass()
 			continue
 		}
 		if err := o.rehearser.removeRehearsals(ctx, map[string]string{rehearsalLabel: dataCopyRehearsal(id)}, nil); err != nil {
 			o.server.Log.Warn("a data copy's leftovers could not be removed yet", "copy", id, "err", err)
+			quiet.failedPass()
 		}
 	}
 }

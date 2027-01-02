@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
-import { mockStackDetail, PREVIEW } from "./stack-detail-fixture"
+import { heldResponse } from "./progress-recording"
+import { stillFrame } from "./risen"
+import { DEPLOYMENTS, mockStackDetail, PREVIEW } from "./stack-detail-fixture"
 
 /**
  * A stack's Compose tab (`/docker/stacks/<name>?tab=compose`), over `shop`:
@@ -587,6 +589,48 @@ test.describe("Touch phone", () => {
     await expect(changes).toHaveCount(0)
     await expect(editor).toBeVisible()
     await expect(header(page).getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
+  })
+
+  test("History takes Back when the record arrives and releases it when both panes fit", async ({
+    page,
+  }) => {
+    await mockStackDetail(page)
+    const pending = await heldResponse(
+      page,
+      "/docker/stacks/shop/deployments",
+      DEPLOYMENTS,
+      200,
+      "GET",
+    )
+    const back = page.getByRole("button", { name: "Back to the deployments" })
+    const rail = page.getByRole("list", { name: "Deployments" })
+    try {
+      await page.goto("/docker/stacks/shop?tab=history")
+      const history = page.getByRole("navigation", { name: "History" })
+      const record = history.getByRole("button", { name: "Record" })
+      await expect.poll(pending.calls).toBeGreaterThan(0)
+      await page.evaluate(() => window.history.pushState(window.history.state, "", "#deployments"))
+      await record.tap()
+      await expect(record).toHaveAttribute("aria-current", "page")
+      await expect(back).toHaveCount(0)
+    } finally {
+      pending.release()
+    }
+    await expect(back).toBeVisible()
+    await page.evaluate(() => window.history.back())
+    const selected = rail.getByRole("button", { name: /Restarted/ })
+    await expect(selected).toBeFocused()
+    await expect(page).toHaveURL(/#deployments$/)
+
+    await selected.tap()
+    await expect(back).toBeFocused()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(rail).toBeVisible()
+    await expect(back).toBeHidden()
+    // Let the return control's resize observer see the new layout before Back.
+    await stillFrame(page)
+    await page.evaluate(() => window.history.back())
+    await expect(page).toHaveURL(/\/docker\/stacks\/shop\?tab=history$/)
   })
 
   test("each view is one pane under a bar", async ({ page }) => {

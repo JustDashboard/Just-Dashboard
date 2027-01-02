@@ -70,7 +70,7 @@ test("a refusal is the server's answer, and is not tried again", async () => {
   expect(asked).toBe(1)
 })
 
-test("signing out forgets the fleet, drops the last account's answer, and asks again for who still shows it", async () => {
+test("a session change forgets the fleet and waits for the next account to subscribe", async () => {
   const time = fakeTimers()
   const answers = []
   const store = createFleetStore(() => new Promise((resolve) => answers.push(resolve)), time.timers)
@@ -87,7 +87,8 @@ test("signing out forgets the fleet, drops the last account's answer, and asks a
   store.forget()
   expect(store.get().size).toBe(0)
   expect(heard).toBe(2)
-  // The read for whoever still shows the fleet went out at once.
+  expect(answers).toHaveLength(0)
+  store.subscribe(() => {})
   expect(answers).toHaveLength(1)
   late([project(10), project(11)])
   await settle()

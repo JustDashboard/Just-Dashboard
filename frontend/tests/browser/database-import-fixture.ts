@@ -192,7 +192,7 @@ export async function mockImports(page: Page, options: Mock = {}) {
     }
     if (path === "/databases/1/imports/inspect") {
       write()
-      return answer(options.inspected ?? inspection())
+      return answer((await options.inspected) ?? inspection())
     }
     if (path === "/databases/1/imports" && method === "POST") {
       write()

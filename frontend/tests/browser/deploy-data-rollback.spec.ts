@@ -150,7 +150,7 @@ async function mockRuns(page: Page, extra: Partial<DeploymentEngineRun> = {}) {
     if (url.searchParams.get("view") !== "engine") return route.fallback()
     return json(route, { runs, running: false })
   })
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, { project, running: false, deployment: { ...deployment, activeRun: undefined } }),
   )
 }

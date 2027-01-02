@@ -2,10 +2,11 @@
 
 import { useCallback, useMemo } from "react"
 import { get, put } from "@/lib/api"
+import { answers } from "@/lib/answers"
 import { reapply } from "@/lib/current-row"
 import { writes } from "@/lib/in-turn"
 import type { AuthStatus } from "@/lib/types"
-import { useAuth } from "@/hooks/use-auth"
+import { useAuth, useReadSession } from "@/hooks/use-auth"
 
 /**
  * The sections the signed-in account keeps out of its sidebar, and the one
@@ -24,6 +25,8 @@ import { useAuth } from "@/hooks/use-auth"
  */
 export function useHiddenSections() {
   const { status, refresh } = useAuth()
+  const session = useReadSession()
+  const account = status?.user?.id
   const list = status?.user?.hiddenSections
   const hidden: ReadonlySet<string> = useMemo(() => new Set(list), [list])
 
@@ -31,12 +34,22 @@ export function useHiddenSections() {
     async (sections: readonly string[]) => {
       const now = await writes.inTurn(
         ["/account/workspace"],
-        async () => (await get<AuthStatus>("/auth/session")).user?.hiddenSections ?? [],
+        async (signal) => {
+          const current = await get<AuthStatus>("/auth/session", undefined, signal)
+          if (!current.authenticated || !current.user || current.user.id !== account)
+            throw new Error("The account changed. Open your workspace again.")
+          return current.user.hiddenSections ?? []
+        },
+        { session, mark: answers.mark },
       )
-      await put("/account/workspace", { hiddenSections: reapply(list ?? [], sections, now) })
+      await put(
+        "/account/workspace",
+        { hiddenSections: reapply(list ?? [], sections, now) },
+        { signal: session },
+      )
       await refresh()
     },
-    [list, refresh],
+    [account, list, refresh, session],
   )
 
   return { hidden, save }

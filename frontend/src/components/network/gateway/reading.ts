@@ -7,6 +7,7 @@ import type {
   GatewayImpact,
   GatewayNAT,
   GatewayForward,
+  GatewayPreview,
 } from "@/lib/types"
 import type { Tone } from "@/components/tone"
 import { portProduct } from "@/components/product-logo"
@@ -46,6 +47,36 @@ export type NATRequest = {
 
 /** How a NAT entry translates. */
 export type NATMode = "masquerade" | "snat" | "one-to-one" | "nptv6"
+
+export type PreviewRequest = { body: string; attempt: number }
+export type PreviewAnswer = { request: PreviewRequest; preview?: GatewayPreview; error?: Error }
+
+/** An edit followed by Undo still needs a new check, even for an identical request body. */
+export function gatewayReview(request?: PreviewRequest, answer?: PreviewAnswer) {
+  if (!request || !answer || request !== answer.request) {
+    return { pending: Boolean(request), canSave: false }
+  }
+  const { preview, error } = answer
+  if (
+    error ||
+    preview?.valid !== true ||
+    preview.error ||
+    !Array.isArray(preview.impacts) ||
+    !Array.isArray(preview.flows)
+  ) {
+    return {
+      pending: false,
+      canSave: false,
+      error: error ?? new Error(preview?.error || "The gateway did not return a valid preview."),
+    }
+  }
+  // Valid means the fields parsed. The host can still refuse the proposed translation.
+  return {
+    pending: false,
+    canSave: !preview.impacts.some((impact) => impact.severity === "refused"),
+    preview,
+  }
+}
 
 export const PROTOCOL_WORD: Record<GatewayForward["protocol"], string> = {
   tcp: "TCP",
@@ -136,6 +167,21 @@ export function natRequest(n: GatewayNAT, enabled?: boolean): NATRequest {
     translated: n.translated ?? "",
     destinations: n.destinations ?? [],
     ...(enabled === undefined ? {} : { enabled }),
+  }
+}
+
+/** A reviewed change belongs to the entry that opened the sheet. Counters and checks can move. */
+export function checkGatewayEntry<T extends GatewayForward | GatewayNAT>(
+  opened: T,
+  current: T,
+  request: (entry: T) => ForwardRequest | NATRequest,
+) {
+  if (
+    opened.id !== current.id ||
+    opened.enabled !== current.enabled ||
+    JSON.stringify(request(opened)) !== JSON.stringify(request(current))
+  ) {
+    throw new Error("This entry changed while you were editing. Reopen it to review the changes.")
   }
 }
 

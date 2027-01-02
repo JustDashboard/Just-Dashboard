@@ -79,13 +79,13 @@ var readSSHSocket = func(ctx context.Context) SSHSocket {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	for _, unit := range socketUnits {
-		out, err := hostexec.CommandOnHost(ctx, "systemctl", "is-active", unit).Output()
-		if err != nil || strings.TrimSpace(string(out)) != "active" {
+		out, _, err := hostexec.Read{Name: "systemctl", Args: []string{"is-active", unit}}.Run(ctx)
+		if err != nil || strings.TrimSpace(out) != "active" {
 			continue
 		}
 		sock := SSHSocket{Unit: unit, DropIn: socketDropInPath(unit), Generated: socketGenerated()}
-		if props, err := hostexec.CommandOnHost(ctx, "systemctl", "show", unit, "-p", "Listen").Output(); err == nil {
-			sock.Listen = parseListenAddresses(string(props))
+		if props, _, err := (hostexec.Read{Name: "systemctl", Args: []string{"show", unit, "-p", "Listen"}}).Run(ctx); err == nil {
+			sock.Listen = parseListenAddresses(props)
 			sock.Ports = portsOf(sock.Listen)
 		}
 		return sock

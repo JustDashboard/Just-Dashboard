@@ -3,8 +3,15 @@
 import { useState } from "react"
 import { errorMessage, get, post } from "@/lib/api"
 import type { GitPartialDiff, GitResult } from "@/lib/types"
+import { useReadSession } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { DiffView } from "@/components/diff-view"
+import {
+  checkChanges,
+  checkoutHead,
+  currentCheckout,
+  stageTarget,
+} from "@/components/git/change-target"
 import { PreviewHeader } from "@/components/git/preview-header"
 import type { PreviewContext } from "@/components/git/preview-panel"
 import { ErrorState, Notice } from "@/components/state"
@@ -22,6 +29,8 @@ export function PartialPreview({
   ctx: PreviewContext
   onClose: () => void
 }) {
+  const status = ctx.status.data
+  const target = status && stageTarget(status, staged, file)
   const diff = usePoll(
     (signal) =>
       get<GitPartialDiff>(
@@ -30,7 +39,8 @@ export function PartialPreview({
         signal,
       ),
     0,
-    [ctx.repoPath, file, staged],
+    // Keep a line selection when a poll reports an unrelated file changing.
+    [ctx.repoPath, file, staged, status && checkoutHead(status.repo), status?.operation],
     // Lines are picked by hand out of this, and staged by the diff's own version.
     { remember: false },
   )
@@ -48,6 +58,9 @@ export function PartialPreview({
           key={diff.data.version}
           diff={diff.data}
           ctx={ctx}
+          ready={
+            !!target && currentCheckout(ctx.repoPath, ctx.status) && !diff.error && !diff.loading
+          }
           onReload={diff.refresh}
         />
       )}
@@ -58,30 +71,36 @@ export function PartialPreview({
 function PartialSelection({
   diff,
   ctx,
+  ready,
   onReload,
 }: {
   diff: GitPartialDiff
   ctx: PreviewContext
+  ready: boolean
   onReload: () => void
 }) {
+  const session = useReadSession()
   const [selected, setSelected] = useState<number[]>([])
   const [error, setError] = useState<string>()
   const apply = async (whole = false) => {
     setError(undefined)
     try {
-      await ctx.run(diff.staged ? "Unstaged" : "Staged", () =>
-        whole
+      await ctx.run(diff.staged ? "Unstaged" : "Staged", async () => {
+        const query = await checkChanges(ctx.repoPath, ctx.status, session, (now) =>
+          stageTarget(now, diff.staged, diff.file),
+        )
+        return whole
           ? post<GitResult>(
               diff.staged ? "/git/unstage" : "/git/stage",
               { files: [diff.file] },
-              { query: { path: ctx.repoPath } },
+              { query },
             )
           : post<GitResult>(
               "/git/patch/stage",
               { file: diff.file, staged: diff.staged, version: diff.version, lines: selected },
-              { query: { path: ctx.repoPath } },
-            ),
-      )
+              { query },
+            )
+      })
       onReload()
     } catch (err) {
       setError(errorMessage(err))
@@ -102,7 +121,7 @@ function PartialSelection({
         className="min-h-0 flex-1"
         selection={
           ctx.canControl && !diff.reason
-            ? { lines: diff.lines, selected, onChange: setSelected, disabled: !!ctx.busy }
+            ? { lines: diff.lines, selected, onChange: setSelected, disabled: !!ctx.busy || !ready }
             : undefined
         }
       />
@@ -122,7 +141,7 @@ function PartialSelection({
             <Button
               size="xs"
               variant="outline"
-              disabled={!!ctx.busy}
+              disabled={!!ctx.busy || !ready}
               onClick={() => void apply(true)}
             >
               {diff.staged ? "Unstage file" : "Stage file"}
@@ -131,7 +150,7 @@ function PartialSelection({
               <Button
                 size="xs"
                 variant="outline"
-                disabled={!!ctx.busy || selected.length === 0}
+                disabled={!!ctx.busy || !ready || selected.length === 0}
                 onClick={() => void apply()}
               >
                 {diff.staged ? "Unstage" : "Stage"} selected ({selected.length})

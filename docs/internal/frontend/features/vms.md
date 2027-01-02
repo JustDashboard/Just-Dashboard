@@ -38,7 +38,9 @@ and the [registers](../patterns/registers.md).
   validation and the shape sent to the server. Bind choices to the account that returned them. A
   change of source or account invalidates dependent selections. A linked Libvirt or VirtualBox
   source with unknown fleet state needs a detail read before selection. Review reads it again.
-  Follow accepted jobs by ID. Confirm a request to stop creation and explain what can keep running.
+  Keep the submission guard and draft mounted through inventory refreshes while creation is
+  pending. Follow accepted jobs by ID. Confirm a request to stop creation and explain what can
+  keep running.
 - `src/lib/types/vms.ts` describes the API. `src/lib/vms.ts` holds route construction, provider names,
   filtering, capability checks and action comparisons. Keep route IDs opaque. Use `displayID` when
   showing a provider's native ID. `actions.tsx` handles both row and header actions. Read the guest

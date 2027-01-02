@@ -1,16 +1,24 @@
 "use client"
 
 import { useAuth } from "@/hooks/use-auth"
+import type { PollState } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { FormFact } from "@/components/form"
 import { Well } from "@/components/panel"
 import { EngineMark } from "@/components/database/kit"
-import { cancelStatement, endSession } from "@/components/database/ops/performance-api"
+import { engineFor } from "@/components/database/engine"
+import { sameStop, type StopSubject } from "@/components/database/ops/performance-activity"
+import {
+  ChangedPerformanceTarget,
+  beforePerformanceWrite,
+  cancelStatement,
+  endSession,
+  readActivity,
+  readLocks,
+} from "@/components/database/ops/performance-api"
 import { useAsk } from "@/components/database/ops/performance-parts"
+import type { DbActivityResponse, DbLocks } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
-
-/** As much of a session as stopping it needs: which one, and what tells it from its neighbours. */
-export type Stoppable = { pid: string; user?: string; application?: string; query?: string }
 
 /**
  * The two ways of stopping a session, for the views that list sessions and
@@ -24,14 +32,24 @@ export type Stoppable = { pid: string; user?: string; application?: string; quer
  * so a protected connection keeps them: a runaway statement on production is
  * exactly what an operator needs to be able to stop.
  */
-export function useStops(onDone: () => void) {
-  const { id, conn, engine } = useDatabase()
+export function useStops(activity: PollState<DbActivityResponse>, locks?: PollState<DbLocks>) {
+  const { conn, engine, powerTarget } = useDatabase()
   const { can } = useAuth()
-  // The confirmation gives the keyboard back to the button that asked.
-  const { confirm, dialog } = useAsk()
-  const may = can("destructive")
+  const ready = Boolean(
+    powerTarget &&
+    (!engine.can("sessions") || (!activity.loading && !activity.error && activity.data)) &&
+    (!locks || (!locks.loading && !locks.error && locks.data)),
+  )
+  const supported = locks ? locks.data?.supported : activity.data?.supported
+  const may = ready && Boolean(supported) && can("destructive")
+  const allowed = { cancel: may && engine.can("cancel"), kill: may && engine.can("kill") }
+  const { confirm, dialog } = useAsk({ activity, locks, powerTarget, ready, allowed })
+  const refresh = () => {
+    locks?.refresh()
+    activity.refresh()
+  }
 
-  const subject = (session: Stoppable): ConfirmRequest["subject"] => ({
+  const subject = (session: StopSubject): ConfirmRequest["subject"] => ({
     mark: <EngineMark engine={engine} size="sm" />,
     name: (
       <>
@@ -47,53 +65,84 @@ export function useStops(onDone: () => void) {
     ),
   })
 
-  const cancel = (session: Stoppable) =>
-    confirm({
-      title: "Cancel statement",
-      subject: subject(session),
-      description: (
-        <>
-          <p>
-            The statement stops and what it had done is rolled back. The session stays connected,
-            and its application is told the statement was cancelled.
-          </p>
-          {session.query && (
-            <Well className="max-h-32 overflow-auto text-hint whitespace-pre-wrap">
-              {session.query}
-            </Well>
-          )}
-        </>
-      ),
-      // The dialog's own way out is called Cancel; this is the other one.
-      confirmLabel: "Stop the statement",
-      action: async () => {
-        await cancelStatement(id, session.pid)
-      },
-      onDone,
-    })
+  const stop = (session: StopSubject, action: "cancel" | "terminate") => {
+    const cancel = action === "cancel"
+    const capability = cancel ? "cancel" : "kill"
+    const changed = cancel
+      ? "This statement is no longer running on the same session. Check the sessions again."
+      : "This session is no longer available to terminate. Check the sessions again."
 
-  const terminate = (session: Stoppable) =>
-    confirm({
-      title: "Terminate session",
-      subject: subject(session),
-      description: (
-        <p>
-          The server ends this session: its statement stops, its open transaction is rolled back and
-          the locks it holds are released. An application that reconnects will come back.
-        </p>
-      ),
-      confirmLabel: "Terminate session",
-      action: async () => {
-        await endSession(id, session.pid)
-      },
-      onDone,
+    confirm((now) => {
+      const reason = !now.ready
+        ? "Waiting for the server to confirm the session."
+        : now.powerTarget !== powerTarget ||
+            !now.allowed[capability] ||
+            !sameStop(session, action, now.activity.data, now.locks?.data)
+          ? changed
+          : undefined
+      return {
+        title: cancel ? "Cancel statement" : "Terminate session",
+        subject: subject(session),
+        restsOn: now.locks ? [now.activity, now.locks] : now.activity,
+        held: Boolean(reason),
+        description: reason ? (
+          <p>{reason}</p>
+        ) : cancel ? (
+          <>
+            <p>
+              The statement stops and what it had done is rolled back. The session stays connected,
+              and its application is told the statement was cancelled.
+            </p>
+            {session.query && (
+              <Well className="max-h-32 overflow-auto text-hint whitespace-pre-wrap">
+                {session.query}
+              </Well>
+            )}
+          </>
+        ) : (
+          <p>
+            The server ends this session: its statement stops, its open transaction is rolled back
+            and the locks it holds are released. An application that reconnects will come back.
+          </p>
+        ),
+        confirmLabel: cancel ? "Stop the statement" : "Terminate session",
+        action: async () => {
+          if (reason) throw new Error(reason)
+          const current = await beforePerformanceWrite(
+            conn,
+            powerTarget,
+            "activity",
+            async (signal, server) => {
+              const live = engineFor(server)
+              if (
+                !live.can(capability) ||
+                live.can("clickhouseViews") ||
+                !live.can(locks ? "locks" : "sessions")
+              )
+                return false
+              const [listed, waits] = await Promise.all([
+                live.can("sessions") ? readActivity(conn.id, signal) : undefined,
+                locks ? readLocks(conn.id, signal) : undefined,
+              ])
+              return sameStop(session, action, listed, waits)
+            },
+          )
+          if (!current) {
+            refresh()
+            throw new ChangedPerformanceTarget(changed)
+          }
+          if (cancel) await cancelStatement(conn.id, session.pid)
+          else await endSession(conn.id, session.pid)
+        },
+        onDone: refresh,
+      }
     })
+  }
 
   return {
-    /** What this role may do on this engine. */
-    can: { cancel: may && engine.can("cancel"), kill: may && engine.can("kill") },
-    cancel,
-    terminate,
+    can: allowed,
+    cancel: (session: StopSubject) => stop(session, "cancel"),
+    terminate: (session: StopSubject) => stop(session, "terminate"),
     dialog,
   }
 }

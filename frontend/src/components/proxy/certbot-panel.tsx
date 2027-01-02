@@ -191,9 +191,9 @@ export function CertbotLineages({
   onRenew: (name: string, dryRun: boolean, force?: boolean) => void
   /** Opens the real issuance for a test certificate's names; absent where none can be issued. */
   onReplace?: (domains: string) => void
-  onRevoke: (name: string) => void
+  onRevoke: (cert: CertbotCert) => void
   /** Deletes the lineage without revoking it. */
-  onDelete: (name: string) => void
+  onDelete: (cert: CertbotCert) => void
   /** Opens the renewal schedule's log. */
   onShowLog: () => void
   /** Puts the running certbot job in the console. */
@@ -219,7 +219,8 @@ export function CertbotLineages({
     )
   }
   const waiting = busy !== "" || running
-  const verbsFor = ({ name, domains, staging, lastFailure, willFail }: CertbotCert): Verb[] => {
+  const verbsFor = (cert: CertbotCert): Verb[] => {
+    const { name, domains, staging, lastFailure, willFail } = cert
     const troubled = Boolean(lastFailure) || Boolean(willFail?.length)
     const revoke: Verb = {
       key: "revoke",
@@ -227,7 +228,7 @@ export function CertbotLineages({
       icon: Trash,
       danger: true,
       disabled: waiting,
-      run: () => onRevoke(name),
+      run: () => onRevoke(cert),
     }
     const remove: Verb = {
       key: "delete",
@@ -235,7 +236,7 @@ export function CertbotLineages({
       icon: Trash,
       danger: true,
       disabled: waiting,
-      run: () => onDelete(name),
+      run: () => onDelete(cert),
     }
     if (staging) {
       return onReplace

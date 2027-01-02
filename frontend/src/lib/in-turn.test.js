@@ -156,3 +156,133 @@ test("an editor waits for what is out, and holds nobody up", async () => {
   await leave("docker")
   expect(server.groups).toEqual([])
 })
+
+test("an editor waits for every save that leaves before it begins reading", async () => {
+  const turns = createTurns()
+  let mark = 0
+  const seen = []
+  const opened = turns.afterWrites(["/files/places"], async () => seen.push(mark), {
+    session: new AbortController().signal,
+    mark: () => mark,
+  })
+  expect(turns.out()).toBe(false)
+  const saved = turns.leaves("/files/bookmarks")
+  const coloured = turns.leaves("/files/colours")
+  mark++
+  await turn()
+  expect(seen).toEqual([])
+  saved()
+  saved()
+  mark++
+  await turn()
+  expect(turns.out()).toBe(true)
+  expect(seen).toEqual([])
+  coloured()
+  const savedAgain = turns.leaves("/files/bookmarks")
+  mark++
+  await turn()
+  expect(seen).toEqual([])
+  savedAgain()
+  mark++
+  await opened
+  expect(seen).toEqual([mark])
+  expect(turns.out()).toBe(false)
+})
+
+test("a queued save keeps the hold when the preceding write ends, even if it sends nothing", async () => {
+  const looks = []
+  const turns = createTurns((look) => looks.push(look))
+  const first = turns.inTurn(["/files/places"], async () => {})
+  const next = turns.inTurn(["/files/bookmarks"], async () => {})
+  expect(turns.out()).toBe(true)
+  await first
+  const saved = turns.leaves("/files/colours")
+  looks.shift()()
+  saved()
+  await next
+  expect(turns.out()).toBe(true)
+  looks.shift()()
+  expect(turns.out()).toBe(false)
+})
+
+test("a failed or cancelled read releases its hold even without a known address", async () => {
+  const turns = createTurns()
+  const failed = turns.inTurn([], async () => {
+    throw new Error("offline")
+  })
+  expect(turns.out()).toBe(true)
+  await expect(failed).rejects.toThrow("offline")
+  expect(turns.out()).toBe(false)
+
+  const owner = new AbortController()
+  const reading = Promise.withResolvers()
+  const asked = Promise.withResolvers()
+  const pending = turns.inTurn(
+    [],
+    () => {
+      asked.resolve()
+      return reading.promise
+    },
+    { session: owner.signal, mark: () => 0 },
+  )
+  await asked.promise
+  expect(turns.out()).toBe(true)
+  owner.abort()
+  expect(turns.out()).toBe(false)
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+  reading.resolve()
+})
+
+test("cancelling a queued turn cannot let the next save pass a pending read", async () => {
+  const looks = []
+  const turns = createTurns((look) => looks.push(look))
+  const path = ["/files/places"]
+  const reading = Promise.withResolvers()
+  const first = turns.inTurn(path, () => reading.promise)
+  const owner = new AbortController()
+  const skipped = turns.inTurn(path, async () => {}, { session: owner.signal, mark: () => 0 })
+  owner.abort()
+  await expect(skipped).rejects.toMatchObject({ name: "AbortError" })
+  let started = false
+  const next = turns.inTurn(path, async () => (started = true))
+  await turn()
+  expect(started).toBe(false)
+  reading.resolve()
+  await first
+  looks.shift()()
+  await next
+  expect(started).toBe(true)
+  looks.shift()()
+  expect(turns.out()).toBe(false)
+})
+
+test("a session ending after the read gives the turn up before another account can send", async () => {
+  const looks = []
+  const turns = createTurns((look) => looks.push(look))
+  const owner = new AbortController()
+  const path = ["/account/workspace"]
+  await turns.inTurn(path, async () => {}, { session: owner.signal, mark: () => 0 })
+  expect(turns.out()).toBe(true)
+  owner.abort()
+  expect(turns.out()).toBe(false)
+  const uploaded = turns.leaves("/files/upload")
+  looks.shift()()
+  await turns.inTurn(path, async () => {})
+  looks.shift()()
+  expect(turns.out()).toBe(true)
+  uploaded()
+  expect(turns.out()).toBe(false)
+})
+
+test("ending the session cannot release a write already sent", async () => {
+  const looks = []
+  const turns = createTurns((look) => looks.push(look))
+  const owner = new AbortController()
+  await turns.inTurn(["/files/places"], async () => {}, { session: owner.signal, mark: () => 0 })
+  const saved = turns.leaves("/files/bookmarks")
+  looks.shift()()
+  owner.abort()
+  expect(turns.out()).toBe(true)
+  saved()
+  expect(turns.out()).toBe(false)
+})

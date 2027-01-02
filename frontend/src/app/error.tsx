@@ -19,7 +19,7 @@ export default function RootError({
   useEffect(() => {
     console.error("page render failed", error)
     // Nothing that may have thrown is drawn again from memory.
-    answers.forget()
+    answers.forget({ announce: false })
   }, [error])
 
   return <RenderFailure error={error} reset={reset} />

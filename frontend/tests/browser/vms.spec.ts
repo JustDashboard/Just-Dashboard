@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { choosePageView, openPageViews } from "./page-views"
 import { risen } from "./risen"
 import { AWS_ID, INCUS_ID, mockVMs, vmTarget } from "./vms-fixture"
+import { duringRefresh } from "./instant-fixture"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -532,6 +533,10 @@ test("running creation blocks only its own provider, even on a deep link", async
   await button(page, "Stop").click()
   await expect(dialog(page)).toContainText("worker-3")
   await expect(dialog(page)).toContainText("ongoing charges")
+  await duringRefresh(page, "/jobs/", async () => {
+    await expect(dialog(page)).toContainText("worker-3")
+    await expect(dialog(page).getByRole("button", { name: "Stop job" })).toBeVisible()
+  })
   await submit(page, "Cancel")
   expect(stops).toEqual([])
   await button(page, "Stop").click()

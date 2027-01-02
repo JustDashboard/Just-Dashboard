@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
 import { ANSWERS_CHANNEL } from "../../src/lib/answers"
+import type { TerminalList } from "../../src/lib/types"
 import { expectPressBoxes } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
 import { navigationButton } from "./navigation-button"
@@ -33,7 +34,7 @@ type Connection = {
 async function terminalFixture(
   page: Page,
   renderer: "dom" | "webgl",
-  persistenceError?: string,
+  { persistenceError, refused }: Pick<TerminalList, "persistenceError" | "refused"> = {},
   redraw = false,
   layouts?: Record<string, unknown> | null,
 ) {
@@ -78,6 +79,7 @@ async function terminalFixture(
           enabled: true,
           persistent: !persistenceError,
           persistenceError,
+          refused,
           login: { user: "operator", home: "/home/operator", shell: "/bin/bash" },
           folders: [],
           sessions: Array.from(windows, ([id, items]) => ({
@@ -242,7 +244,7 @@ test("explains unavailable restart protection while keeping existing terminals u
   page,
 }) => {
   const persistenceError = "The host is not running systemd"
-  const { connections, errors } = await terminalFixture(page, "dom", persistenceError)
+  const { connections, errors } = await terminalFixture(page, "dom", { persistenceError })
   await expect(
     page.getByRole("alert").filter({ hasText: "New terminals are unavailable" }),
   ).toContainText(persistenceError)
@@ -268,6 +270,74 @@ test("explains unavailable restart protection while keeping existing terminals u
   ).toBeVisible()
   await expect(page.getByRole("button", { name: "Open session", exact: true })).toBeDisabled()
   expect(errors).toEqual([])
+})
+
+test("says why a session closed as soon as it opened in fullscreen", async ({ page }) => {
+  await terminalFixture(page, "dom")
+  const output = "Your account has expired; please contact your system administrator."
+  let opened = 0
+  await page.route("**/api/v1/terminal/", (route) => {
+    if (route.request().method() === "POST") {
+      opened++
+      return route.fulfill({ status: 201, json: { id: "session-x", windowId: "session-x" } })
+    }
+    return route.fulfill({
+      json: {
+        enabled: true,
+        persistent: true,
+        login: { user: "operator", home: "/home/operator", shell: "/bin/bash" },
+        refused: opened
+          ? { user: "operator", shell: "/bin/bash", output, at: "2026-09-01T00:00:00Z" }
+          : null,
+        sessions: [],
+      },
+    })
+  })
+  await page.reload()
+  const open = page.getByRole("button", { name: "Open session", exact: true })
+  await expect(open).toBeEnabled()
+  await page.getByRole("button", { name: "Fullscreen", exact: true }).click()
+  const frame = page.locator("[data-slot=terminal-workspace]")
+  await expect(frame.getByRole("button", { name: /^Leave fullscreen/ })).toBeVisible()
+  const notice = frame
+    .getByRole("alert")
+    .filter({ hasText: "The shell for operator closed as soon as it opened" })
+  await expect(notice).toHaveCount(0)
+  await open.click()
+  await expect(notice).toContainText(output)
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  await expect(notice).toContainText("JD_TERMINAL_USER")
+  await expect(open).toBeEnabled()
+  await frame.getByRole("button", { name: /^Leave fullscreen/ }).click()
+  await page.setViewportSize({ width: 320, height: 360 })
+  await open.focus()
+  await expect(open).toBeInViewport({ ratio: 1 })
+  await expect(frame.getByRole("button", { name: "Fullscreen", exact: true })).toBeInViewport()
+  expect(opened).toBe(1)
+})
+
+test.describe("terminal notices on a short phone screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 420 } })
+
+  test("a long login failure wraps and scrolls without displacing the running shell", async ({
+    page,
+  }) => {
+    const output = `Login failed: ${"x".repeat(560)}`
+    const { connections, errors } = await terminalFixture(page, "dom", {
+      refused: { user: "operator", shell: "/bin/bash", output, at: "2026-09-01T00:00:00Z" },
+    })
+    const notices = page.getByRole("region", { name: "Terminal notices" })
+    await expect(notices.getByRole("alert")).toContainText(output)
+    await expect(notices).toBeInViewport({ ratio: 1 })
+    expect(await notices.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await notices.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    await notices.press("End")
+    await expect(notices.getByText("JD_TERMINAL_USER")).toBeInViewport()
+    await assertTerminalGrids(page, connections)
+    await expect(page.locator(".xterm-screen:visible")).toBeInViewport({ ratio: 1 })
+    expect(connections.get("window-a")![0].closed).toBe(false)
+    expect(errors).toEqual([])
+  })
 })
 
 async function scrollback(page: Page) {

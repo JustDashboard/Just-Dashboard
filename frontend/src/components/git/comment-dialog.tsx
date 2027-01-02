@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { PaperAirplane } from "@/components/icons"
 import { errorMessage, post } from "@/lib/api"
+import { repositoryLabel } from "@/lib/git-pull-target"
 import { notify } from "@/lib/toast"
 import { Field } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -22,6 +23,7 @@ export function CommentDialog({
   open,
   onOpenChange,
   repoPath,
+  repository,
   number,
   title,
   login,
@@ -30,6 +32,7 @@ export function CommentDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   repoPath: string
+  repository: string | undefined
   number: number
   /** What the comment is on, for the title strip. */
   title?: string
@@ -47,13 +50,13 @@ export function CommentDialog({
   }
 
   const send = async () => {
-    if (busy || !body.trim()) return
+    if (busy || !repository || !body.trim()) return
     setBusy(true)
     setError(undefined)
     try {
       await post(
         `/git/github/pulls/${number}/comment`,
-        { body: body.trim() },
+        { repository, body: body.trim() },
         { query: { path: repoPath } },
       )
       notify.success(`Commented on #${number}`)
@@ -81,7 +84,7 @@ export function CommentDialog({
           <Button variant="outline" onClick={() => change(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={send} disabled={busy || !body.trim()} pending={busy}>
+          <Button onClick={send} disabled={busy || !repository || !body.trim()} pending={busy}>
             <PaperAirplane className="size-4" />
             Comment
           </Button>
@@ -91,7 +94,7 @@ export function CommentDialog({
       <div className="space-y-3">
         <p className="text-body wrap-anywhere">
           <span className="font-medium">
-            #{number} {title}
+            {repositoryLabel(repository)} #{number} {title}
           </span>
           {login && <span className="text-hint text-muted-foreground"> · as @{login}</span>}
         </p>

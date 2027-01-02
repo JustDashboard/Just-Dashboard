@@ -56,7 +56,7 @@ func (m *Manager) loginArgv(keepCWD bool) []string {
 	return m.startupArgv(keepCWD, "", "")
 }
 
-func (m *Manager) validateAgent(agent string) error {
+func (m *Manager) validateAgent(account Account, agent string) error {
 	if agent == "" {
 		return nil
 	}
@@ -65,7 +65,7 @@ func (m *Manager) validateAgent(agent string) error {
 	}
 	shell := m.shell
 	if shell == "" {
-		shell = m.account.Shell
+		shell = account.Shell
 	}
 	if shell == "" {
 		shell = "/bin/bash"

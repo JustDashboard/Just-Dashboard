@@ -253,6 +253,7 @@ type tunnelData struct {
 // leaves through is marked and guarded; empty marks nothing beyond the
 // uplinks.
 func (s *Service) ReadLinks(ctx context.Context, inv Inventory, client string) ([]Link, error) {
+	BeginLinks(ctx)
 	linkOut, err := run(ctx, "ip", "-j", "-d", "-s", "link", "show")
 	if err != nil {
 		return nil, err

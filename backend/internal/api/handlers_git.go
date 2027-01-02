@@ -167,6 +167,10 @@ func gitErr(err error) error {
 		return httpx.Err(http.StatusConflict, "protected", err.Error())
 	case errors.Is(err, gitx.ErrRemoteMismatch):
 		return httpx.Err(http.StatusConflict, "remote_mismatch", err.Error())
+	case errors.Is(err, gitx.ErrCheckoutChanged):
+		return httpx.Err(http.StatusConflict, "checkout_changed", err.Error())
+	case errors.Is(err, gitx.ErrStashChanged):
+		return httpx.Err(http.StatusConflict, "stash_changed", err.Error())
 	case errors.Is(err, gitx.ErrNotARepo), errors.Is(err, gitx.ErrInvalidRef):
 		return httpx.Refused(err)
 	}
@@ -348,7 +352,7 @@ func (s *Server) handleGitStashDiff(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return httpx.BadRequest("index query parameter is required")
 	}
-	diff, err := s.modules.git.StashDiff(r.Context(), path, index)
+	diff, err := s.modules.git.StashDiff(r.Context(), path, index, r.URL.Query()["sha"]...)
 	if err != nil {
 		return gitErr(err)
 	}
@@ -417,6 +421,18 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request, action string
 	return s.gitActionAt(w, r, action, path, fn)
 }
 
+// Check the reading after the mutation lock is acquired, including on retries.
+func (s *Server) gitCheckedAction(w http.ResponseWriter, r *http.Request, action string,
+	fn func(path string) (*gitx.Result, error),
+) error {
+	return s.gitAction(w, r, action, func(path string) (*gitx.Result, error) {
+		if _, err := s.modules.git.CheckStatus(r.Context(), path, r.URL.Query()["expectedCheckout"]); err != nil {
+			return nil, err
+		}
+		return fn(path)
+	})
+}
+
 // gitActionAt is gitAction for a path the caller has already resolved — a
 // clone's parent directory, which is a place rather than a repository.
 func (s *Server) gitActionAt(w http.ResponseWriter, r *http.Request, action, path string,
@@ -466,7 +482,7 @@ func (s *Server) handleGitClone(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 10*time.Minute)
 	defer cancel()
 	target, res, err := s.modules.git.CloneWithOptions(ctx, req.Parent, req.URL, req.Name, req.CloneOptions)
-	httpx.SetAudit(r, "git.clone", req.Parent, map[string]any{"ok": err == nil, "url": req.URL, "name": req.Name})
+	httpx.SetAudit(r, "git.clone", req.Parent, map[string]any{"ok": err == nil, "url": gitx.AuditRemote(req.URL), "name": req.Name})
 	if err != nil {
 		if res != nil {
 			return httpx.BadRequest("%s", res.Output)
@@ -564,7 +580,7 @@ func refusePull(w http.ResponseWriter, r *http.Request, blocked *gitx.PullBlocke
 }
 
 func (s *Server) handleGitPush(w http.ResponseWriter, r *http.Request) error {
-	return s.gitAction(w, r, "push", func(p string) (*gitx.Result, error) {
+	return s.gitCheckedAction(w, r, "push", func(p string) (*gitx.Result, error) {
 		return s.modules.git.Push(r.Context(), p)
 	})
 }
@@ -680,7 +696,7 @@ func (s *Server) handleGitStage(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	return s.gitAction(w, r, "stage", func(p string) (*gitx.Result, error) {
+	return s.gitCheckedAction(w, r, "stage", func(p string) (*gitx.Result, error) {
 		return s.modules.git.Stage(r.Context(), p, req.Files)
 	})
 }
@@ -690,7 +706,7 @@ func (s *Server) handleGitUnstage(w http.ResponseWriter, r *http.Request) error 
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	return s.gitAction(w, r, "unstage", func(p string) (*gitx.Result, error) {
+	return s.gitCheckedAction(w, r, "unstage", func(p string) (*gitx.Result, error) {
 		return s.modules.git.Unstage(r.Context(), p, req.Files)
 	})
 }
@@ -740,13 +756,16 @@ func (s *Server) handleGitRemoteDelete(w http.ResponseWriter, r *http.Request) e
 func (s *Server) handleGitStash(w http.ResponseWriter, r *http.Request) error {
 	var req gitRefRequest
 	_ = httpx.DecodeJSON(r, &req)
-	return s.gitAction(w, r, "stash", func(p string) (*gitx.Result, error) {
+	return s.gitCheckedAction(w, r, "stash", func(p string) (*gitx.Result, error) {
 		return s.modules.git.Stash(r.Context(), p, req.Message)
 	})
 }
 
 func (s *Server) handleGitStashPop(w http.ResponseWriter, r *http.Request) error {
-	return s.gitAction(w, r, "stash.pop", func(p string) (*gitx.Result, error) {
+	return s.gitCheckedAction(w, r, "stash.pop", func(p string) (*gitx.Result, error) {
+		if sha := r.URL.Query()["sha"]; len(sha) != 0 {
+			return s.modules.git.StashApply(r.Context(), p, 0, true, sha...)
+		}
 		return s.modules.git.StashPop(r.Context(), p)
 	})
 }
@@ -756,8 +775,8 @@ func (s *Server) handleGitStashApply(w http.ResponseWriter, r *http.Request) err
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	return s.gitAction(w, r, "stash.apply", func(p string) (*gitx.Result, error) {
-		return s.modules.git.StashApply(r.Context(), p, req.Index, req.Pop)
+	return s.gitCheckedAction(w, r, "stash.apply", func(p string) (*gitx.Result, error) {
+		return s.modules.git.StashApply(r.Context(), p, req.Index, req.Pop, r.URL.Query()["sha"]...)
 	})
 }
 
@@ -767,7 +786,7 @@ func (s *Server) handleGitStashDrop(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	return s.gitAction(w, r, "stash.drop", func(p string) (*gitx.Result, error) {
-		return s.modules.git.StashDrop(r.Context(), p, req.Index)
+		return s.modules.git.StashDrop(r.Context(), p, req.Index, r.URL.Query()["sha"]...)
 	})
 }
 

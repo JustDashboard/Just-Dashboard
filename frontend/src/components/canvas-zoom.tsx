@@ -16,12 +16,11 @@ import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 
 /**
- * The material of a bar over a canvas. Below `md` the tab bar and its search
- * button are the two live blurs a phone draws, so there the bar is what glass
- * becomes when it may not be see-through.
+ * The zoom bar gets the canvas's one live blur. On a phone, even sideways,
+ * the tabs and Search already use both. Secondary tools stay solid everywhere.
  */
 export const CANVAS_GLASS =
-  "glass-bar max-md:before:[box-shadow:var(--glass-rim-inset)] max-md:before:[backdrop-filter:none] max-md:before:[background:var(--glass-bar-solid)_border-box]"
+  "glass-bar phone-screen:before:[box-shadow:var(--glass-rim-inset)] phone-screen:before:[backdrop-filter:none] phone-screen:before:[-webkit-backdrop-filter:none] phone-screen:before:[background:var(--glass-bar-solid)_border-box]"
 
 /**
  * The ground of a control that floats on a canvas: the zoom bar, the
@@ -50,7 +49,7 @@ export function CanvasViewControls({
   className?: string
 }) {
   return (
-    <div className={cn(FLOAT, "top-3 right-3", className)}>
+    <div data-glass="solid" className={cn(FLOAT, "top-3 right-3", className)}>
       <IconAction
         label={inspecting ? "Hide the inspector (I)" : "Show the inspector (I)"}
         aria-pressed={inspecting}

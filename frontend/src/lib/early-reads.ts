@@ -10,14 +10,14 @@ import { READS } from "@/lib/read-ahead-pages"
  * at the same moment. Nothing is kept from the last visit for it: the answers are new, and the
  * server decides on each by the cookie it came with, as it would a second later.
  *
- * What comes back joins the reads of the tab as if a component had asked (`lib/api.ts`): a page
- * that mounts while one is on its way waits for that one, and one that mounts after it draws it.
- * An answer that is a refusal is dropped without a word. Whoever is signed out or may not read it
- * is told by the page's own request, if there ever is one.
+ * The session probe beside these reads must identify the account before any of them joins the
+ * reads of the tab (`lib/session-probe.ts`). A page that mounts while one is on its way waits for
+ * that one, and one that mounts after it draws it. A failed probe retires the whole batch.
  */
 
 /** Where the document's own script leaves the requests it started, on `window`. */
-const EARLY_READS = "__jdReads"
+export const EARLY_READS = "__jdReads"
+export const EARLY_READS_CONTROL = "__jdReadsController"
 
 /** One read the document started: its address, and its answer with the moment it came. */
 export type EarlyRead = [address: string, answer: Promise<[res: Response, at: number]>]
@@ -34,9 +34,13 @@ export function earlyReadsScript(apiBase: string): string {
     `for(i=0;i<p.length;i++){w=p[i][0].split("/");n={};` +
     `if(w.length===h.length&&w.every(function(k,j){` +
     `if(k.charAt(0)!==":")return k===h[j];n[k]=h[j];return k===":id"?/^\\d+$/.test(h[j]):h[j]!==""})){` +
-    `window.${EARLY_READS}=p[i][1].map(function(a){` +
+    `var c=window.${EARLY_READS_CONTROL}=new AbortController();` +
+    `var reads=p[i][1];` +
+    `if(h[1]==="deploy"&&n[":id"]&&new URLSearchParams(location.search).get("env")==="staging")` +
+    `reads=reads.filter(function(a){return a.endsWith("/environments")});` +
+    `window.${EARLY_READS}=reads.map(function(a){` +
     `a=a.replace(/:[a-z]+/g,function(k){return n[k]||k});` +
-    `var r=fetch(${base}+a,{credentials:"include"}).then(function(x){return[x,Date.now()]});` +
+    `var r=fetch(${base}+a,{credentials:"include",signal:c.signal}).then(function(x){return[x,Date.now()]});` +
     `r.catch(function(){});return[a,r]});return}}` +
     `})()}catch(e){}`
   )

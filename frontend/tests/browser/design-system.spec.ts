@@ -990,6 +990,20 @@ test("reduced motion is honoured globally", async ({ page }) => {
     return bad
   })
   expect(moving, "animations still running under prefers-reduced-motion").toEqual([])
+
+  // Even a very short transition makes the browser animate an inherited
+  // change of text size on every descendant. A delay can hold the old size.
+  const sizes = await page.evaluate(() => {
+    const probe = document.createElement("span")
+    probe.style.cssText = "font-size: 16px; transition: font-size 200ms 1s"
+    document.body.append(probe)
+    const before = getComputedStyle(probe).fontSize
+    probe.style.fontSize = "24px"
+    const after = getComputedStyle(probe).fontSize
+    probe.remove()
+    return [before, after]
+  })
+  expect(sizes).toEqual(["16px", "24px"])
 })
 
 /**

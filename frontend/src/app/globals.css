@@ -1242,9 +1242,10 @@
    * one feature. Stated once, at the root, so a new animation is covered by
    * default instead of by being remembered.
    *
-   * Durations rather than `animation: none`: a keyframe animation that never
-   * runs never reaches its final frame, so a dialog that fades in would stay at
-   * zero opacity. Collapsing the duration runs it instantly instead.
+   * A dialog needs the final frame of its entrance animation to be visible.
+   * A transition already has its final style. Giving every element even a
+   * tiny duration makes a change of text size start thousands of transitions
+   * on inherited properties and can leave the page unresponsive.
    *
    * `data-motion="paused"` on <html> is the same request made in the product
    * rather than in the system settings (the shell's "Pause animations"), for
@@ -1256,7 +1257,7 @@
     *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      transition: none !important;
       scroll-behavior: auto !important;
     }
   }
@@ -1266,7 +1267,7 @@
   :root[data-motion="paused"] *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

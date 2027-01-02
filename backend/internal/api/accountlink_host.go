@@ -283,11 +283,11 @@ func (h *accountHost) CollectForHub(ctx context.Context, serverID string) (accou
 	// dashboard.restart, at maintain), so it is not shown a row it cannot act
 	// on. The counts are of everything on the host.
 	own, ownDir := "", ""
-	if list, err := s.modules.docker.ListContainers(ctx, true); err == nil {
+	if list, err := s.backgroundContainers(ctx); err == nil {
 		own = s.selfProject(list)
 		snap.Containers = containersInfo(list, own)
 	}
-	if stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots); err == nil {
+	if stacks, err := s.backgroundStacks(ctx); err == nil {
 		ownDir = ownStackDir(stacks, own)
 		snap.Stacks = stacksInfo(stacks, own, ownDir)
 	}

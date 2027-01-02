@@ -1,8 +1,13 @@
 import { expect, test, type Page } from "@playwright/test"
+import { tabBar } from "./phone-frame"
 import { expectPressBox } from "./press-box"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
+import { heldResponse } from "./progress-recording"
 import { expectTextFits } from "./text-fit"
 import { mockBoards, libraryItem, type Put } from "./boards-fixture"
+import { expectGlassBudget } from "./live-glass"
+
+const now = new Date().toISOString()
 const pixel =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
@@ -418,6 +423,7 @@ test("a single pointer moves a selection from under the drawing, one press at a 
   await openBoard(page)
   const moves = page.getByRole("group", { name: "Move the selection" })
   await expect(moves).toHaveCount(0)
+  await expectGlassBudget(page, "a wide drawing with tools, zoom and undo")
 
   // A press on the shape selects it; the buttons then carry it, the arrows'
   // longer step a press, and it is saved where they left it.
@@ -425,6 +431,7 @@ test("a single pointer moves a selection from under the drawing, one press at a 
   // A drawing opens with what is drawn in the middle of its ground.
   await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
   await expect(moves).toBeVisible()
+  await expectGlassBudget(page, "a wide drawing with a selection to move")
   await moves.getByRole("button", { name: "Move the selection right" }).click()
   await moves.getByRole("button", { name: "Move the selection down" }).click()
   const saved = () => {
@@ -751,6 +758,22 @@ test("the list draws each drawing, names what it links to, and the old address l
 test.describe("drawing on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test("the tabs can leave a drawing while its read is still pending", async ({ page }) => {
+    const { name, revision, scene } = await mockBoards(page)
+    const board = { id: 1, name, revision, scene, fileIds: [], createdAt: now, updatedAt: now }
+    const read = await heldResponse(page, "/boards/1", board, 200, "GET")
+    try {
+      await page.goto("/excalidraw/1")
+      await expect.poll(read.calls).toBeGreaterThan(0)
+      const exit = tabBar(page).getByRole("link", { name: "Overview" })
+      await expect(exit).toBeInViewport()
+      await exit.tap()
+      await expect(page).toHaveURL(/\/$/)
+    } finally {
+      read.release()
+    }
+  })
+
   test("a populated preview and a long drawing name share the width with the card menu", async ({
     page,
   }) => {
@@ -773,6 +796,8 @@ test.describe("drawing on a phone", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await open.tap()
     await expect(page.getByLabel("Drawing name")).toHaveValue(board.name)
+    await expect(page.getByRole("button", { name: "Back to Excalidraw" })).toBeInViewport()
+    await expect(tabBar(page)).toHaveCount(0)
   })
 
   test("the server item picker stays a full screen through rotation and Back returns to the drawing", async ({

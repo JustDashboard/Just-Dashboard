@@ -4,10 +4,13 @@ import { createContext, Fragment, useContext } from "react"
 import type { PollState } from "@/hooks/use-poll"
 
 /** Set around what is filled from a read the server has not answered yet. */
-const Waiting = createContext(false)
+const Waiting = createContext<"fields" | "all" | null>(null)
 
-/** For the parts a settings form is made of (`SettingForm`, `FormSection`): whether to hold still. */
-export const useWaiting = () => useContext(Waiting)
+/** Whether to hold the fields still, or the Save outside the form too. */
+export function useWaiting(forWhat: "fields" | "save" = "fields") {
+  const waiting = useContext(Waiting)
+  return waiting === "all" || (waiting === "fields" && forWhat === "fields")
+}
 
 type Read = Pick<PollState<unknown>, "loading">
 
@@ -30,18 +33,23 @@ type Read = Pick<PollState<unknown>, "loading">
 export function Answered({
   by,
   boxed = false,
+  revisionProtected = false,
   children,
 }: {
   /** The read the form is filled from, or all of them. */
   by: Read | Read[]
   boxed?: boolean
+  /** A saved draft can go out early where the server refuses an old revision. */
+  revisionProtected?: boolean
   children: React.ReactNode
 }) {
   // One inside another waits for the outer one too: that one mounts all of this anew when its read
   // is answered, and what had been typed here by then would be gone.
-  const outer = useWaiting()
-  const waiting = outer || [by].flat().some(({ loading }) => loading)
-  const held = <Waiting.Provider value={waiting}>{children}</Waiting.Provider>
+  const outer = useContext(Waiting)
+  const waiting = Boolean(outer) || [by].flat().some(({ loading }) => loading)
+  // A policy nested inside the revisioned plan is a separate write and needs its own answer.
+  const hold = !waiting ? null : revisionProtected && outer !== "all" ? "fields" : "all"
+  const held = <Waiting.Provider value={hold}>{children}</Waiting.Provider>
   const key = waiting ? "remembered" : "answered"
   if (!boxed) return <Fragment key={key}>{held}</Fragment>
   return (

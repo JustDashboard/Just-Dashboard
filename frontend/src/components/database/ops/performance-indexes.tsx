@@ -112,7 +112,7 @@ export function IndexesView() {
   const router = useRouter()
   const [frame, width] = useColumnWidth<HTMLDivElement>()
   const stats = usePoll((signal) => readIndexStats(id, signal), 60_000, [id])
-  const maintenance = useMaintenance(stats.refresh)
+  const maintenance = useMaintenance(stats)
   const [filter, setFilter] = useState("")
   const asked = param("flag")
   const flag = isFlag(asked) ? asked : null

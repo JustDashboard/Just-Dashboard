@@ -32,8 +32,8 @@ import (
 // renames the file the reader was following and puts a new one at its path;
 // a reader that reopened the path would read the new file from the old
 // offset and never see the old file's tail. So a read names the generation it
-// wants by inode, finds it wherever it now sits, and holds it open while it
-// reads — an open file keeps its inode however it is renamed.
+// wants by inode, finds it among that route's generations, and holds it open
+// while it reads — an open file keeps its inode however it is renamed.
 
 const (
 	accessDriverCaddy = "docker-caddy"
@@ -99,6 +99,27 @@ type caddyAccessLog struct {
 	path string
 }
 
+// Caddy shares the directory across routes, and another route can reuse a
+// vanished generation's inode. Both listing and lookup must recognise only
+// this exact base followed by Caddy's timestamp. Newer rollers also append
+// the reason. The UTC timestamps sort oldest first in the C locale.
+const caddyLogFiles = `export LC_ALL=C
+live="$1/$2"; base="${live%.log}"
+regular() { [ -f "$1" ] && [ ! -L "$1" ]; }
+rolled() {
+  for f in "$base"-*.log; do
+    regular "$f" || continue
+    stamp=${f#"$base"-}
+    stamp=${stamp%.log}
+    case "$stamp" in *-size|*-time) stamp=${stamp%-*} ;; esac
+    case "$stamp" in *.[0-9][0-9][0-9]) stamp=${stamp%.*} ;; esac
+    case "$stamp" in
+      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]-[0-9][0-9]-[0-9][0-9]) visit "$f" ;;
+    esac
+  done
+}
+`
+
 // caddyReadScript is one exec that does everything a read needs, so a poll
 // costs one process rather than three: it reports the live file on stderr,
 // finds the wanted generation by inode, opens it and holds it, reports what
@@ -108,23 +129,26 @@ type caddyAccessLog struct {
 // file is read through the held descriptor rather than by path, which is what
 // makes the report and the bytes describe the same generation even if the
 // ingress rolls the file in between.
-const caddyReadScript = `dir="$1"; name="$2"; want="$3"; off="$4"; lim="$5"
-live="$dir/$name"
-if [ -f "$live" ]; then printf 'live %s\n' "$(stat -c '%i %s %Y' "$live")" >&2; else printf 'live absent\n' >&2; fi
-if [ -z "$want" ]; then f="$live"; else f=$(find "$dir" -maxdepth 1 -type f -inum "$want" 2>/dev/null | head -n 1); fi
-if [ -z "$f" ] || [ ! -f "$f" ]; then printf 'absent\n'; exit 0; fi
-exec 3<"$f"
-s=$(stat -L -c '%i %s %Y' /proc/self/fd/3) || { printf 'absent\n'; exit 0; }
-printf 'file %s\n' "$s"
-if [ -n "$want" ] && [ "${s%% *}" != "$want" ]; then exit 0; fi
-[ "$lim" -gt 0 ] || exit 0
-tail -c +"$off" <&3 | head -c "$lim"
+const caddyReadScript = caddyLogFiles + `want="$3"; off="$4"; lim="$5"
+visit() {
+  exec 3<"$1"
+  s=$(stat -L -c '%i %s %Y' /proc/self/fd/3) || exit 1
+  if [ "$1" = "$live" ]; then printf 'live %s\n' "$s" >&2; fi
+  if [ -n "$want" ] && [ "${s%% *}" != "$want" ]; then return; fi
+  printf 'file %s\n' "$s"
+  [ "$lim" -gt 0 ] || exit 0
+  tail -c +"$off" <&3 | head -c "$lim"
+  exit $?
+}
+if regular "$live"; then visit "$live"; else printf 'live absent\n' >&2; fi
+if [ -n "$want" ]; then rolled; fi
+printf 'absent\n'
 `
 
 // caddyRolledScript lists the rolled generations beside the live file. A glob
 // with nothing to match stays a literal, which the file test skips.
-const caddyRolledScript = `cd "$1" 2>/dev/null || exit 0
-for f in "$2"-*.log; do [ -f "$f" ] && stat -c '%i %s %Y' "$f"; done
+const caddyRolledScript = caddyLogFiles + `visit() { stat -c '%i %s %Y' "$1"; }
+rolled
 exit 0
 `
 
@@ -195,7 +219,7 @@ func parseStatLine(text string) accesslog.FileStat {
 
 func (c *caddyAccessLog) Rolled(ctx context.Context) ([]accesslog.FileStat, error) {
 	command := hostexec.Command(ctx, "docker", "exec", "-i", c.edge.ID, "sh", "-c", caddyRolledScript, "sh",
-		filepath.Dir(c.path), strings.TrimSuffix(filepath.Base(c.path), ".log"))
+		filepath.Dir(c.path), filepath.Base(c.path))
 	raw, err := command.Output()
 	if err != nil {
 		return nil, fmt.Errorf("list the ingress request record's generations: %w", err)
@@ -206,20 +230,7 @@ func (c *caddyAccessLog) Rolled(ctx context.Context) ([]accesslog.FileStat, erro
 			out = append(out, stat)
 		}
 	}
-	sortGenerations(out)
 	return out, nil
-}
-
-// sortGenerations orders oldest first, which is the order they are read in so
-// the record ends up in time order. Two written in the same second — a roll
-// storm — fall back to the inode, which only has to be stable.
-func sortGenerations(gens []accesslog.FileStat) {
-	sort.SliceStable(gens, func(i, j int) bool {
-		if !gens[i].Modified.Equal(gens[j].Modified) {
-			return gens[i].Modified.Before(gens[j].Modified)
-		}
-		return gens[i].Identity < gens[j].Identity
-	})
 }
 
 // fileAccessLog reads a record that is a file this process can open: host
@@ -285,13 +296,42 @@ func (f *fileAccessLog) Read(ctx context.Context, identity string, offset, limit
 }
 
 func (f *fileAccessLog) Rolled(context.Context) ([]accesslog.FileStat, error) {
-	var out []accesslog.FileStat
-	for _, path := range f.generations() {
-		if stat := statPath(path); stat.Exists {
-			out = append(out, stat)
-		}
+	// A site can have files from both logrotate schemes. Keep modification
+	// order across seconds, but within one second use the rotation names:
+	// larger numbers are older (.10 before .2), later dates are newer.
+	type rotation struct {
+		stat   accesslog.FileStat
+		date   string
+		number uint64
 	}
-	sortGenerations(out)
+	var rolls []rotation
+	for _, path := range f.generations() {
+		stat := statPath(path)
+		if !stat.Exists {
+			continue
+		}
+		suffix := strings.TrimPrefix(filepath.Base(path), filepath.Base(f.path))
+		date, number, split := strings.Cut(suffix[1:], ".")
+		if suffix[0] == '.' && !split && len(date) != 8 {
+			date, number = "", date
+		}
+		n, _ := strconv.ParseUint(number, 10, 64)
+		rolls = append(rolls, rotation{stat, date, n})
+	}
+	sort.SliceStable(rolls, func(i, j int) bool {
+		a, b := rolls[i], rolls[j]
+		if a.stat.Modified.Unix() != b.stat.Modified.Unix() {
+			return a.stat.Modified.Before(b.stat.Modified)
+		}
+		if a.date != b.date {
+			return a.date < b.date
+		}
+		return a.number > b.number
+	})
+	out := make([]accesslog.FileStat, len(rolls))
+	for i, roll := range rolls {
+		out[i] = roll.stat
+	}
 	return out, nil
 }
 

@@ -32,9 +32,10 @@ To find where a feature's files are, start from
 - CI is the two workflows in `.github/workflows/`, and it changes only when the operator asks for that
   by name. `verify.yml` (Verify) runs on every pull request and every push to `main` or a `patch/*`
   branch and checks what the change reaches; `release.yml` (Release) tags and publishes a version once
-  Verify passes on the push to `main` that carries it. The rest of `.github/` is the pull request
-  template, the issue forms (`ISSUE_TEMPLATE/`) and `TEMPLATE_LICENSE`. Do not add or change workflows,
-  other `.github/` automation or hosted checks of any kind unless the operator asks for them by name.
+  Verify passes on the push to `main` that carries it. The rest of `.github/` holds the pull request
+  template, the issue forms (`ISSUE_TEMPLATE/`), `TEMPLATE_LICENSE` and the Sponsor button configuration
+  (`FUNDING.yml`). Do not add or change workflows, other `.github/` automation or hosted checks of any
+  kind unless the operator asks for them by name.
   Verify a change locally with the commands below before its pull request: Verify on GitHub checks it
   again rather than replacing them, and a red check that nobody asked for is confusion, not safety.
 - Inspect a live dashboard's store only read-only, with

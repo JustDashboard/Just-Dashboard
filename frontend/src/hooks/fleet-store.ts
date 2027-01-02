@@ -102,7 +102,7 @@ export function createFleetStore(
       }
     },
     get: () => projects,
-    /** Nothing of the last account's fleet is kept, nor answered to it; whoever still shows it asks again. */
+    /** Readers of the new session will subscribe once it has been checked. */
     forget() {
       generation += 1
       projects = EMPTY_FLEET
@@ -112,7 +112,6 @@ export function createFleetStore(
       if (retry !== undefined) timers.clearTimeout(retry)
       retry = undefined
       notify()
-      if (listeners.size > 0) read()
     },
   }
 }

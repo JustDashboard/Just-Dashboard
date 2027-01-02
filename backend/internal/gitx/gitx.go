@@ -17,9 +17,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,7 +39,9 @@ var (
 	// ErrRemoteMismatch is a remote change refused because the remote is not
 	// set to the address the caller read (SetRemoteURL's was): a conflict
 	// with what is there, not a malformed request.
-	ErrRemoteMismatch = errors.New("the remote is not set to the address read")
+	ErrRemoteMismatch  = errors.New("the remote is not set to the address read")
+	ErrCheckoutChanged = errors.New("the checkout changed, review its status before trying again")
+	ErrStashChanged    = errors.New("the stash moved or was removed, check the stash list again")
 )
 
 // safeRef is what a branch, tag or commit-ish may contain. git itself allows
@@ -104,6 +108,9 @@ type shared struct {
 	// languages caches each checkout's language shares by the HEAD they were
 	// measured at (languageCache).
 	languages sync.Map
+	// heads and origins hold each checkout's last read commit and remote
+	// (headCache, originCache).
+	heads, origins sync.Map
 }
 
 // ForAccounts is this service for checkouts an account owns or could have
@@ -355,46 +362,14 @@ func (s *Service) CheckoutPaths(ctx context.Context) ([]string, error) {
 
 // Discover adds the Git page's readings to each checkout.
 func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
-	found, err := s.CheckoutPaths(ctx)
-	if err != nil {
-		return nil, err
-	}
-	// A summary uses several git invocations, and a server with thirty
-	// checkouts was spending two seconds answering a list that polls. Four at
-	// a time keeps the total under the poll interval without turning a
-	// rescan into a load spike.
-	repos := make([]*Repo, len(found))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 4)
-	for i, path := range found {
-		select {
-		case <-ctx.Done():
-			wg.Wait()
-			return nil, ctx.Err()
-		case sem <- struct{}{}:
+	return s.eachCheckout(ctx, func(path string) *Repo {
+		r, err := s.Summary(ctx, path)
+		if err != nil {
+			return nil
 		}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			if ctx.Err() != nil {
-				return
-			}
-			if r, err := s.Summary(ctx, path); err == nil {
-				r.Languages = s.Languages(ctx, path, r.Head)
-				repos[i] = r
-			}
-		})
-	}
-	wg.Wait()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	out := make([]Repo, 0, len(repos))
-	for _, r := range repos {
-		if r != nil {
-			out = append(out, *r)
-		}
-	}
-	return out, nil
+		r.Languages = s.Languages(ctx, path, r.Head)
+		return r
+	})
 }
 
 // Toplevel reports the root of the repository containing a path, and an error
@@ -405,7 +380,14 @@ func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
 // checkout at all". A caller that wants to *link* to a repository needs both
 // halves of the answer: whether one exists, and where its root is, since a
 // subdirectory of a repo is not what the repository list is keyed by.
+//
+// Most folders asked about are in none, a stack's and a terminal's alike, and
+// both ask at every poll: git is started only where a `.git` says there may be
+// something for it to find.
 func (s *Service) Toplevel(ctx context.Context, path string) (string, error) {
+	if !underGit(path) {
+		return "", errors.New("not a git repository")
+	}
 	out, err := s.run(ctx, path, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", err
@@ -417,99 +399,39 @@ func (s *Service) Toplevel(ctx context.Context, path string) (string, error) {
 	return root, nil
 }
 
-// Summary reads the cheap facts about one repository.
-func (s *Service) Summary(ctx context.Context, path string) (*Repo, error) {
-	r := &Repo{Path: path, Name: filepath.Base(path)}
-	r.Worktree, r.Main, _ = linkedWorktree(path)
-
-	// symbolic-ref answers with the branch HEAD is on even before the first
-	// commit exists, where rev-parse has nothing to abbreviate; it fails only
-	// when HEAD is detached. A fresh `git init` used to show no branch at all.
-	if out, err := s.run(ctx, path, "symbolic-ref", "--short", "-q", "HEAD"); err == nil {
-		r.Branch = strings.TrimSpace(out)
-	} else {
-		r.Detached = true
+// scrubRemote is for display only. The query and fragment can both carry
+// credentials. An @ in the path must never move the apparent host.
+func scrubRemote(remote string) string {
+	if i := strings.IndexAny(remote, "?#"); i >= 0 {
+		remote = remote[:i]
 	}
-	// The log already reads HEAD; return its abbreviation with the commit
-	// metadata instead of launching another process for the same revision.
-	if out, err := s.run(ctx, path, "log", "-1", "--pretty=format:%h%x1f%s%x1f%an%x1f%ct"); err == nil {
-		parts := strings.Split(strings.TrimSpace(out), "\x1f")
-		if len(parts) == 4 {
-			r.Head, r.Subject, r.Author = parts[0], parts[1], parts[2]
-			if secs, err := strconv.ParseInt(parts[3], 10, 64); err == nil {
-				r.CommitAt = time.Unix(secs, 0).UTC()
-			}
-		}
+	if !strings.Contains(remote, "://") {
+		return remote // scp-style git@host:path or a local path
 	}
-	if r.Head == "" {
-		if sha, err := s.run(ctx, path, "rev-parse", "--short", "HEAD"); err == nil {
-			r.Head = strings.TrimSpace(sha)
-		} else {
-			r.Empty = true
-		}
+	u, err := url.Parse(remote)
+	if err != nil {
+		return "***" // An unreadable authority might still contain a token.
 	}
-	if r.Detached && r.Head != "" {
-		r.Branch = "detached at " + r.Head
+	if u.User == nil {
+		return remote
 	}
-	if out, err := s.run(ctx, path, "remote", "get-url", "origin"); err == nil {
-		r.Remote = scrubRemote(strings.TrimSpace(out))
-	}
-	if out, err := s.run(ctx, path, "status", "--porcelain=v1", "-z", "--untracked-files=normal"); err == nil {
-		for _, f := range parseStatus(out) {
-			r.Changes++
-			if f.Staged {
-				r.Staged++
-			}
-			if f.Label == "untracked" {
-				r.Untracked++
-			}
-			if f.Label == "conflicted" {
-				r.Conflicts++
-			}
-		}
-		r.Dirty = r.Changes > 0
-	}
-	if !r.Detached && r.Branch != "" {
-		// The configured upstream and whether it still exists, in one call:
-		// %(upstream:track) reads "[gone]" for a remote branch that was
-		// deleted, which rev-list's "no upstream" error could not distinguish
-		// from a branch that never had one.
-		format := "%(upstream:short)%1f%(upstream:track)"
-		if out, err := s.run(ctx, path, "for-each-ref", "--format="+format, "refs/heads/"+r.Branch); err == nil {
-			parts := strings.Split(strings.TrimSpace(out), "\x1f")
-			if len(parts) == 2 {
-				r.Upstream = parts[0]
-				r.Gone = strings.Contains(parts[1], "gone")
-				for _, count := range strings.Split(strings.Trim(parts[1], "[]"), ",") {
-					fields := strings.Fields(count)
-					if len(fields) != 2 {
-						continue
-					}
-					n, _ := strconv.Atoi(fields[1])
-					switch fields[0] {
-					case "ahead":
-						r.Ahead = n
-					case "behind":
-						r.Behind = n
-					}
-				}
-			}
-		}
-	}
-
-	return r, nil
+	u.User = nil
+	return strings.Replace(u.String(), "://", "://***@", 1)
 }
 
-// scrubRemote strips credentials that people sometimes embed in an HTTPS
-// remote. The dashboard shows this string on a list page; a token in a URL is
-// still a token.
-func scrubRemote(url string) string {
-	at := strings.LastIndex(url, "@")
-	scheme := strings.Index(url, "://")
-	if at > 0 && scheme > 0 && at > scheme {
-		return url[:scheme+3] + "***@" + url[at+1:]
+var remoteURL = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://\S+`)
+
+// ScrubRemoteURLs keeps Git's explanation when a transport echoes an
+// address, including in a quoted diagnostic. Never use it on the output of
+// a successful config or get-url read used to choose a destination.
+func ScrubRemoteURLs(text string) string {
+	if !strings.Contains(text, "://") {
+		return text
 	}
-	return url
+	return remoteURL.ReplaceAllStringFunc(text, func(token string) string {
+		address := strings.TrimRight(token, `'":,)`)
+		return scrubRemote(address) + token[len(address):]
+	})
 }
 
 // FileChange is one entry from `git status`.
@@ -545,6 +467,10 @@ type Status struct {
 	// halfway, either in the workspace or a shell. The workspace resolves
 	// conflicts before continuing or explicitly aborting it.
 	Operation string `json:"operation,omitempty"`
+	// CheckoutVersion covers the state a write is based on. PushVersion
+	// identifies the destination separately because a commit moves HEAD.
+	CheckoutVersion string `json:"checkoutVersion"`
+	PushVersion     string `json:"pushVersion"`
 }
 
 var statusLabels = map[byte]string{
@@ -608,63 +534,23 @@ func parseStatus(out string) []FileChange {
 	return files
 }
 
-func (s *Service) Status(ctx context.Context, path string) (*Status, error) {
-	repo, err := s.Summary(ctx, path)
+// CheckStatus runs under the checkout's mutation lock. Older callers do not
+// supply a version. A malformed or repeated precondition must never opt out.
+func (s *Service) CheckStatus(ctx context.Context, path string, expected []string) (*Status, error) {
+	if len(expected) == 0 {
+		return nil, nil
+	}
+	if len(expected) != 1 || expected[0] == "" {
+		return nil, ErrCheckoutChanged
+	}
+	st, err := s.Status(ctx, path)
 	if err != nil {
 		return nil, err
 	}
-	st := &Status{Repo: repo, Files: []FileChange{}}
-	out, err := s.run(ctx, path, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
-	if err != nil {
-		return nil, err
+	if st.CheckoutVersion != expected[0] {
+		return nil, ErrCheckoutChanged
 	}
-	st.Files = parseStatus(out)
-	st.Clean = len(st.Files) == 0
-	if out, err := s.run(ctx, path, "stash", "list"); err == nil {
-		st.Stashes = len(nonEmptyLines(out))
-	}
-	st.Identity = s.identity(ctx, path)
-	st.Operation = s.operationInProgress(ctx, path)
 	return st, nil
-}
-
-// identity reads the committer git would record here, repository config
-// winning over global exactly as git resolves it.
-func (s *Service) identity(ctx context.Context, path string) Identity {
-	var id Identity
-	if out, err := s.run(ctx, path, "config", "--get", "user.name"); err == nil {
-		id.Name = strings.TrimSpace(out)
-	}
-	if out, err := s.run(ctx, path, "config", "--get", "user.email"); err == nil {
-		id.Email = strings.TrimSpace(out)
-	}
-	return id
-}
-
-// operationInProgress names the git operation a shell left half-finished, by
-// the marker files git itself leaves in the git directory.
-func (s *Service) operationInProgress(ctx context.Context, path string) string {
-	out, err := s.run(ctx, path, "rev-parse", "--git-dir")
-	if err != nil {
-		return ""
-	}
-	gitDir := strings.TrimSpace(out)
-	if !filepath.IsAbs(gitDir) {
-		gitDir = filepath.Join(path, gitDir)
-	}
-	for _, m := range []struct{ marker, op string }{
-		{"rebase-merge", "rebase"},
-		{"rebase-apply", "rebase"},
-		{"MERGE_HEAD", "merge"},
-		{"CHERRY_PICK_HEAD", "cherry-pick"},
-		{"REVERT_HEAD", "revert"},
-		{"BISECT_LOG", "bisect"},
-	} {
-		if _, err := os.Stat(filepath.Join(gitDir, m.marker)); err == nil {
-			return m.op
-		}
-	}
-	return ""
 }
 
 type Commit struct {
@@ -1034,7 +920,8 @@ func (s *Service) run(ctx context.Context, dir string, args ...string) (string, 
 func (s *Service) runTimeout(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
 	out, err := s.execute(ctx, dir, timeout, args...)
 	if err != nil {
-		return string(out), fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(out)))
+		message := ScrubRemoteURLs(string(out))
+		return message, fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(message))
 	}
 	return string(out), nil
 }
@@ -1045,7 +932,7 @@ func (s *Service) runAllowing(ctx context.Context, dir string, exit int, args ..
 	out, err := s.execute(ctx, dir, 30*time.Second, args...)
 	var exited *exec.ExitError
 	if err != nil && !(errors.As(err, &exited) && exited.ExitCode() == exit) {
-		return "", fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("git %s: %s", args[0], ScrubRemoteURLs(strings.TrimSpace(string(out))))
 	}
 	return string(out), nil
 }

@@ -160,10 +160,10 @@ function AccessPeople() {
     0,
     [repo.fullName],
   )
-  // The page's Refresh reads the people again, keeping the rows up meanwhile.
+  // Refresh must also retry the login if we could list people but couldn't identify ourselves.
   useReadAgain(round, read.refresh)
+  const me = useConnectedLogin(connection, round)
   const [inviting, setInviting] = useState(false)
-  const me = useConnectedLogin(connection)
   const personal = repo.owner.type === "User"
   const data = read.data
 
@@ -186,6 +186,7 @@ function AccessPeople() {
     }
   }
   const changeRole = (person: GitHubCollaborator, next: GitHubCollaboratorRole) => {
+    if (!me) return
     if (!same(person.login, me)) {
       void setRole(person, next)
       return
@@ -210,6 +211,7 @@ function AccessPeople() {
     })
   }
   const remove = (person: GitHubCollaborator) => {
+    if (!me) return
     const yourself = same(person.login, me)
     confirm({
       title: yourself ? "Remove yourself" : `Remove ${person.login}`,
@@ -285,7 +287,7 @@ function AccessPeople() {
                   <PersonRow
                     key={person.login}
                     person={person}
-                    self={same(person.login, me)}
+                    self={me ? same(person.login, me) : undefined}
                     owner={personal && same(person.login, repo.owner.login)}
                     personal={personal}
                     onRole={(next) => changeRole(person, next)}
@@ -345,8 +347,8 @@ function PersonRow({
   onRemove,
 }: {
   person: GitHubCollaborator
-  /** The GitHub account this page acts as. */
-  self: boolean
+  /** Until GitHub identifies this account, any row could be our own. */
+  self: boolean | undefined
   /** The person who owns this repository, who is no collaborator. */
   owner: boolean
   /** A person's repository, where GitHub has no roles. */
@@ -355,7 +357,7 @@ function PersonRow({
   onRemove: () => void
 }) {
   // Offered at all: GitHub lets you administer, and this account may change things.
-  const offered = !useActReason("administer") && !owner
+  const offered = !useActReason("administer") && !owner && self !== undefined
   const roleReason = usePeopleReason()
   const removeReason = usePeopleReason(true)
   const role = collaboratorRole(person.role)

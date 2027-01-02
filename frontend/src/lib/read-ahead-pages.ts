@@ -4,7 +4,7 @@ import type { Capability } from "@/lib/types"
 export type Read = string | [address: string, needs: Capability]
 
 const PROJECT: Read[] = [
-  "/deploy/:id",
+  "/deploy/:id?log=false",
   "/deploy/:id/environments",
   "/deploy/:id/runs?view=engine&scope=production",
 ]
@@ -15,9 +15,9 @@ const PROXY: Read[] = ["/proxy/vhosts", "/certificates/", "/proxy/streams/", "/p
  * What the most used pages ask for first, spelled as they ask for it: a page whose first reads
  * are here has them on their way before it is opened (`lib/read-ahead.ts`).
  *
- * A read may stand here only if it is answered from the host itself and is not one the server
- * writes down: no audit log, no search, no scan, nothing of GitHub's, no registry and no update
- * check. What the server lets only some accounts read is listed with the capability it needs,
+ * No audited reads, searches, scans, GitHub, registry or update checks. A read that contacts
+ * another server or does expensive work on the host belongs in `DEAR` below, for actual visits
+ * only. What the server lets only some accounts read is listed with the capability it needs,
  * which a test beside the routes holds (`backend/internal/api/routes_read_ahead_test.go`).
  *
  * It is one the page asks with `usePoll`: a page that asks by itself (the map's arrangement, which
@@ -65,12 +65,17 @@ export const READS: [page: string, reads: Read[]][] = [
 ]
 
 /**
- * Of those, the ones that make the host work: every process's descriptors walked for the sockets
- * they hold, several git commands in every checkout, the package manager or pm2 started. The
+ * Of those, the ones that make the host work or contact other servers. The map can dial every
+ * saved database, a connection's summary can dial its server, and a volume
+ * read can start a walk of Docker's disk usage. The
  * document asks for them, since it is the page being opened. A link does not: it may be one that
  * the hand, the finger or the Tab key only comes past.
  */
 export const DEAR: ReadonlySet<string> = new Set([
+  "/map/",
+  "/databases/:id",
+  "/docker/volumes/",
+  "/docker/volumes/:name",
   "/ports",
   "/connections",
   "/network/overview",

@@ -37,6 +37,7 @@ import {
   type Refusal,
 } from "@/components/database/fleet/use-fleet-confirm"
 import { EngineMark } from "@/components/database/kit"
+import { powerRequest, requestRestart } from "@/components/database/home/restart"
 import { useDatabases } from "@/components/database/shell/databases-context"
 
 /** How long a started server is given to answer before its card stops saying it is starting. */
@@ -143,7 +144,10 @@ export function useFleetControl({
     const words = POWER[action]
     mark(entry.id, words.progressive)
     try {
-      const done = await post<DbPowerResponse>(`/databases/${entry.id}/power`, { action })
+      const done =
+        action === "restart"
+          ? await requestRestart(entry)
+          : await post<DbPowerResponse>(`/databases/${entry.id}/power`, powerRequest(entry, action))
       notify.success(`${entry.name} ${words.done}`, { description: done.target })
       if (action !== "stop") {
         // The container is up before the engine inside it answers, and the
@@ -463,7 +467,8 @@ export function useFleetControl({
         icon: POWER[action].icon,
         progressive: POWER[action].progressive,
         group: "Server",
-        disabled: busy,
+        disabled:
+          busy || (action === "restart" && (data.fleet.loading || Boolean(data.fleet.error))),
         run: () => power(entry, action),
       })
     }

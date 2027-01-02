@@ -194,7 +194,7 @@ func TestLiveNetworkDependencyPreviewsAgainstTheEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, err := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	all, err := c.listContainerSummaries(ctx, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

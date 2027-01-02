@@ -56,7 +56,7 @@ export function ArchivedProjects() {
   const [query, setQuery] = useSessionState("deploy.archived.query", "")
   const [restoringId, setRestoringId] = useState<number>()
   const result = usePoll(
-    (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived" }, signal),
+    (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived", log: false }, signal),
     10000,
   )
   const { confirm, dialog } = useConfirm(result)

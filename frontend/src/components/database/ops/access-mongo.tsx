@@ -347,6 +347,7 @@ function NewUser({
       )}
       dirty={typed !== ""}
       busy={busy}
+      oneTimePending={busy}
       refusal={refusal}
       note="Its password is shown once, after it is made."
       command="Create user"

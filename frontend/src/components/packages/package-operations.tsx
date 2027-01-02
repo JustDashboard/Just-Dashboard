@@ -4,8 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { Clock } from "@/components/icons"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import type { VerbSpec } from "@/components/verbs"
-import { usePoll } from "@/hooks/use-poll"
-import { get } from "@/lib/api"
+import { useJobs } from "@/hooks/use-jobs"
 import { relativeTime } from "@/lib/format"
 import type { Job, JobLine } from "@/lib/types"
 
@@ -31,9 +30,7 @@ function operationName(job: Job) {
  * Refresh the package readings on either path, even after a partial failure.
  * Opening an old transcript is not a new change to the host. */
 export function usePackageConsole(reread: () => void) {
-  const { data } = usePoll((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
-    key: "/jobs",
-  })
+  const { data } = useJobs()
   const recent = Array.isArray(data) ? data : undefined
   const console_ = useJobConsole({ recentJobs: recent })
   const { job } = console_

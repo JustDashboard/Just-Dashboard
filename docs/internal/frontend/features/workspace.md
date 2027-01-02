@@ -77,7 +77,9 @@ Workspace Excalidraw drawings (`/boards` redirects here). The header shows total
 this server*. Editors have one **New** command beside the title, a plus labelled *New drawing* on a
 phone, even for an empty list. Each card shows the drawing's name, edit time and a preview of its
 scene with the linked server items. An empty canvas invites editors to *Draw this server*.
-The editor fills the window. Below 32rem of usable width the header hides the Excalidraw mark,
+The editor fills the window. A phone keeps the shell tabs while the editor and drawing load.
+Only the loaded drawing mounts `WholeScreen` alongside its own Back button.
+Below 32rem of usable width the header hides the Excalidraw mark,
 shortens the command to **Add** and gives the save state the full line below the name and actions.
 Back stays clear of the editable name. The header holds Back, the mark when it fits, the name and
 the save state as a dot and its words, then Add server item as the one command (Reload while another tab's
@@ -150,7 +152,10 @@ the port until it answers, then saves the sign-in.
 setting up Sunshine, pairing and recovering the stream.
 
 A session uses the terminal's workspace with the live screen between the computers and the
-session tools. The top bar toggles the computers and shows the computer, mode and round trip,
+session tools. Only the visible session with its own **Back to the computers** link mounts
+`WholeScreen`. A phone keeps the shell tabs while the computers load, when the read fails or the
+account lacks access. A session held in the background leaves the current page's navigation alone.
+The top bar toggles the computers and shows the computer, mode and round trip,
 key combinations, fullscreen, keyboard and Disconnect. The session tools show latency only
 once the session is live and a measurement is available, as a state: a dot toned by how it will feel
 and the figure. What carries the stream is plain text beside its codec. Below 28rem of screen pane width the
@@ -284,6 +289,9 @@ control background file indexing and open package searches for optional host too
 picker labels **My workspace** when available. Other accounts see that label as the section title.
 The scope stays fixed while the form holds edits. Opening another page through a link or
 Search asks before discarding them, including the link to the detailed Workspace editor.
+If the defaults changed during editing, Save reads them again, applies only the switches
+edited here to the newer values and asks for review before writing. A change to whether
+indexing is available requires reopening Features. The read and save are separate requests.
 The [installer guide](../../../guides/install.md#choose-a-setup) describes the choices.
 
 ## `/dashboard/migration`
@@ -408,8 +416,12 @@ which applies at once, **Used by** as rows leading to each deployment's Domains 
 (the line under the rows says why). Suspended and detached are a notice with the reason, what it
 means and the deployments it leaves without a name; detached offers the claim again with the old
 handle. Every refusal (protocol section 5, plus `domain_in_use`, `session_required`, `not_linked`)
-is a sentence from `refusalWords`, `address_mismatch` naming the address the site saw. Unlink's
-confirmation names the app names that stop resolving when the address is in use. A backend without
+is a sentence from `refusalWords`, `address_mismatch` naming the address the site saw. Connect
+reads the address afresh on entry and again when a change in this tab or another may affect it.
+The claim form keeps the handle through a pending request and a refusal. **Unlink** checks
+current usage before enabling confirmation and lists the names that would stop resolving. If
+the list changes while the question is open, the operator must acknowledge the new list.
+A failed check offers **Check again** and keeps the server linked. A backend without
 the route (404) draws no section at all. `JD_APP_DOMAINS=false` is one line naming the switch.
 An address the account chose when it approved the link (`offer`, claimed by the server itself;
 [app domains](../../backend/app-domains.md)) is one line led by a live dot, *Claiming
@@ -652,10 +664,11 @@ generating a client, opened in a new tab so the secret stays on screen).
 `components/account/deploy-keys.ts` describes deployment reach and has unit tests. The API and MCP key
 dialogs share the **Expires** choices through `Segments` and `EXPIRY` in `account/api-keys.tsx`.
 The default is 90 days. A fixed term, starting at seven days, previews its expiry date.
-The secret dialog stays mounted through the first-key refresh and cannot close while creation
-is pending. The dialog focuses **Copy key** when the key arrives. Until the operator chooses
-**I have saved it**, Escape, Back, the close button or an outside press asks in the footer
-whether to lose the only copy (`useDiscardGuard`). **Go back** keeps the value and the command.
+The secret dialog stays mounted through the first-key refresh. While creation is pending,
+links, Search and supported Back and Forward moves cannot leave the page. The dialog focuses
+**Copy key** when the key arrives. Until the operator chooses **I have saved it**, trying to
+leave, pressing Escape or using the close button or backdrop asks in the footer whether to
+lose the only copy (`useDiscardGuard`). **Go back** keeps the value and the command.
 **Close** clears them, leaving the previous key alone. **Revoke previous key** has its own
 confirmation. After revocation the new key stays visible and **Copy key** regains focus.
 Closing returns to **New key** if the original command has gone away. Key and user forms
@@ -758,7 +771,9 @@ assistant](../../deployments/operator.md#providers)). Where Settings is the whol
 its name line, *Assistant* with *on* or *off* and who answers, and off the line holds the single
 **Set up the assistant** command in place of the Model section. A phone's head already has the name,
 so there the Model section says that it is off and holds the command. Either opens setup. An administrator can also choose a provider by name to open that provider's
-fields. Only saved providers carry a state. In a provider card narrower than 16rem
+fields. Each opening reads the current settings before accepting edits. Looking up models
+keeps the picker open. A save holds the form in place until the provider answers, with a refusal
+beside the fields the person can correct. Only saved providers carry a state. In a provider card narrower than 16rem
 the name stays beside the logo. The model or description and the state each get a full line. `?about=`
 and `?title=`, from the palette's *Ask the assistant about this page* on any page (`agent/about.ts`,
 unit-tested), begin a new chat told which page it came from, with a chip back to it;
@@ -896,8 +911,12 @@ In a card under 16rem, a long name wraps below the actions. Wider screens keep d
 shows that path for confirmation first. If the destination is taken, the conflict dialog offers
 **Keep both** or replacement. On a phone, **Delete permanently** is in the item's details and
 **Empty Trash** is in the *Trash actions* menu. From `lg`, Refresh and Empty Trash appear directly
-in the header. Permanent deletion and emptying require `destructive` and confirmation. Emptying
-refreshes the list even after a partial failure so the next confirmation counts what remains.
+in the header. Permanent deletion and emptying require `destructive` and confirmation. Empty Trash
+waits for a listing requested when the dialog opens. The sorted item ids are the question's
+`comesTo`, so a new set needs another review even when the names and count match. The dialog
+identifies additions by path. Confirmation checks the ids against a direct read and sends them
+as `expectedIds` for the server to check before deletion. A changed listing or a partial failure
+refreshes the page's list for another review. The partial-removal warning uses the confirmed count.
 
 **Implementation:** `app/(dashboard)/files/trash/page.tsx` and `components/files/trash*.ts*`; checked
 by `tests/browser/files-trash.spec.ts` and `trash.test.js`
@@ -991,8 +1010,9 @@ A pull request preview starts reading checks and comments together. The first ch
 reveals the review tabs and the first conversation response reveals the comment form. This keeps
 the controls from moving while the reader reaches for them. The shared [loading rule](../components/states.md#loading)
 releases each wait after four seconds even if a read is slow. Later refreshes leave the form
-in place. `git-features.spec.ts` delays both responses and checks that a draft survives a visit
-to **Files changed**.
+in place. A successful GitHub comment clears only the submitted draft. New text or a new verdict
+starts a separate draft even while the comment is sending. `git-features.spec.ts` delays both reads
+and the comment submission and checks that a draft survives a visit to **Files changed**.
 
 The repository's row needs 868px for all three columns. The file tree takes at least 208px,
 the work list 300px and the preview 360px. At 660–867px, **Show file tree** and
@@ -1006,8 +1026,12 @@ A file keeps its name, saved state and **Save** beside the way back. The next ro
 shows the folder, **Review** for a draft and the file menu with **History**, **Blame**,
 **Copy path** and **Discard draft**. Review leaves Monaco mounted, so **Edit draft**
 returns to the same selection, scroll and undo stack. Ctrl+S or Cmd+S saves against
-the revision that was opened. A failed write keeps the draft, and discarding names
-the file before reading it again. A failed revision check offers **Try again**
+the revision that was opened. A pending save follows the file across previews.
+You can keep typing while it finishes. The next save uses the revision it returned.
+A failed write keeps the draft, and discarding names the file before reading it again.
+**Review current file** and opening the discard confirmation each cancel the previous read. Editing,
+closing the preview or signing out also cancels it. Only the draft that started the read
+can take the new revision or be cleared. A failed revision check offers **Try again**
 above the open draft. Drafts and their review state stay in memory.
 Back or Escape from an inspected revision returns to the line, graph or comparison
 that opened it. In the graph, focus returns to the chosen commit even if the graph
@@ -1032,14 +1056,23 @@ to Import or changing the content or staging choice requires a fresh check.
 The confirmation names the receiving checkout. A prepared export belongs to
 one source and revision and clears when either changes.
 
-**New pull request** compares the current branch to a fetched target. Where only
-the local copy of GitHub's default branch is available, that copy supplies the
-comparison. **Push and open** waits for a non-empty comparison of the selected
+**Yours is #…**, the **this branch** mark and **New pull request** use the
+same push destination (`githubPushSource`). For a matching branch name the
+panel checks the source repository against Git's effective push remote,
+including a personal fork override. A missing source leaves **New** available.
+The fork and its parent need separate remotes so that pushing cannot replace
+the parent tip used for comparison.
+
+**New pull request** compares the current branch to a fetched target. Each branch
+can use 255 bytes before the remote name is added. Within one repository, a local
+copy of GitHub's default branch can supply the comparison when no fetched copy
+is available. **Push and open** waits for a non-empty comparison of the selected
 refs at the listed commits. A changed branch, a missing target or a failed
 read keeps the draft and offers a recheck. For a fork, the source owner and
 the upstream repository appear together. The server checks the owner,
-push permission, push destination and the reviewed local commits again before
-publishing the branch. After a refusal, **Check branches again** refreshes the
+push permission, push destination, comparison repository and reviewed local commits
+again before publishing the branch. The verified repository remains the target
+through creation. After a refusal, **Check branches again** refreshes the
 comparison without repeating the push or throwing away the title and draft.
 
 GitLab and Gitea share the description, draft switch and footer. **Open request**
@@ -1051,6 +1084,9 @@ fork owner, and the trimmed title can use 255 bytes each. The description
 keeps its whitespace and can use 60,000 bytes.
 
 The shelf and checkout use one project picker for **Test this pull request**.
+The checkout's GitHub CLI default can differ from `origin`. The shelf carries
+the resolved repository with the list. Both views match the request's host,
+owner, repository and number against the project's list before enabling Build.
 Each choice names the project and production environment. The test dialog
 repeats both with the preview environment and full head commit. Cancelling
 returns to the selected project when there was a choice. Fork approval belongs
@@ -1060,12 +1096,25 @@ GitLab and Gitea use the same local tabs as a GitHub review to switch between
 one request's files and conversation. Each tab keeps its own page number. Switching between
 them or reloading the same revision keeps the selected file, review text and
 verdict. **Preview** shows an unpublished draft. A GitHub review stays pinned
-to the selected commit until an explicit reload. When the request closes while
-a review is being written, the verdict is blocked. The author can switch to
+to the selected repository, base branch and commit until an explicit reload.
+When the request closes while a review is being written, the verdict is
+blocked. The author can switch to
 **Comment** to post just the text. The confirmation for a merge
-names the account, source and destination, method and commit. On GitLab an
-approval carries no comment, so the draft stays with **Comment**. GitLab and
-Gitea account setup clears the token when the provider or server changes.
+names the account, source and destination, method and commit. A GitHub merge
+checks the confirmation against the latest poll. A missing request, a different
+repository or a changed base disables the confirmation even at the same commit.
+On GitLab an
+approval carries no comment, so the draft stays with **Comment**. In the GitLab
+and Gitea preview, a new head clears any approval, request for changes or merge
+choice. The draft stays and the reader must choose again for the new commit.
+
+The GitLab and Gitea preview waits for the checkout's account before offering
+setup or disconnect. It reads the account again when opening the form and before
+saving or disconnecting. A changed connection requires a fresh review. Changing
+the provider or server in the form clears the token. The account revision also
+keeps remembered request details, files and conversations separate across
+connections. With an older server the preview skips those remembered reads and
+compares the public account fields, which cannot detect a change to the token alone.
 
 The remote address, branch and each sync action have separate 44px touch targets.
 The two-row header uses its padding for those targets so the file list keeps its space.
@@ -1080,6 +1129,30 @@ Discarding one file restores its staged version, or its last commit if nothing i
 The **Discard all** choices name the checkout and branch and cover both staged and unstaged
 tracked changes. Only **Discard everything** deletes untracked files too. Ctrl+Enter and
 Cmd+Enter share Commit's eligibility checks and stay inactive during another operation.
+
+**Affected files** lists the paths each reset would touch. Discard reads status again at
+confirmation. A change to the checkout, branch, HEAD, operation or affected paths and their
+status requires a fresh review. Commit checks the checkout and staged changes again, and
+**Amend** stays tied to the HEAD where it was selected. **Commit & push** also checks
+that the branch and destination still match after the commit moves HEAD. The header's
+**Push** checks the tip as well. **Stage** and **Unstage** check the relevant side of
+Changes, including the whole-file and line controls in the diff. They wait for status on
+return, as do **Continue** and the confirmation for **Abort**. The question follows the
+operation, checkout and tip as the poll changes. A different target requires another
+acknowledgment and an ended operation leaves nothing to confirm.
+
+`change-target.ts` asks for status again at the press. Failed reads stop the action.
+Stage, Unstage, Push, Continue, Abort and changes to the working tree from Stashes also send
+the new `checkoutVersion` as `expectedCheckout` for the server to check under its checkout
+lock. Older servers lack that guard. A whole-file status can miss edits that leave the same
+status letters. A terminal can still change a checkout during the Git commands.
+
+`stash-place.ts` finds the selected stash by its SHA before opening its diff and again
+before Apply, Pop or Drop. The preview waits for its own answer (`remember: false`) and
+the query includes the SHA, so a reused number cannot recall another stash's diff. The
+preview and the Drop question show the same short ID. **Pop the latest stash** stops if
+the entry the list showed first has moved. `git-ui.spec.ts` moves the list before opening
+the diff and again with the confirmation open, and covers a removed entry.
 
 When Changes has at most 24rem of height, the files and commit form share one scroller.
 In a narrow column, the author and Amend move above the commit buttons. In a partial diff,
@@ -1381,7 +1454,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   brings up a floating bar at the foot of the text — *Unsaved changes*, **Discard**, **Save**, on the
   glass the settings save bar uses (`design-system.md` §2) — and it leaves once
   the file on disk matches again. Ctrl/⌘+S in the editor is the same Save. An edit made during
-  a write, including an undo, is compared with the version that landed. An unsaved edit stays
+  a write, including an undo, is compared with the version that landed. Every write checks the
+  revision read or returned by the last save. If a checkout changes or removes the file, the
+  editor keeps the draft and warns that the file changed on disk. An unsaved edit stays
   with its file across Git, the file diff and a hidden tools panel. Switching to Git still
   closes a clean file. Escape from the diff returns to the editor. Closing a dirty file asks
   before discarding and focuses Cancel. Enter applies only to the focused button inside that
@@ -1414,8 +1489,12 @@ split matters — the pane is reused by the compose runner and knows nothing abo
     appears past six branches.
   - **Pull requests** lists the open pull requests through gh (`/git/github/pulls`), each with its
     number, head branch, author, age, checks dot and draft tag, and **Check out**
-    (`/git/github/pulls/{n}/checkout`, i.e. `gh pr checkout`) to try it in this checkout; the one whose
-    branch is checked out says so instead. gh is asked only while the Git tab is on screen, which is
+    (`/git/github/pulls/{n}/checkout`, i.e. `gh pr checkout`) to try it in this checkout.
+    For a matching branch in the visible list, `lib/terminal/checkout-pull.ts` checks the effective
+    push repository with `githubPushSource` and `pullFromCheckout`. Status and the current branch
+    both abbreviate HEAD. The full commit from `/git/log?limit=1` must agree with both and match
+    the request's head exactly before the row says **checked out**.
+    gh is asked only while the Git tab is on screen, which is
     also what gives the chip its count. Without gh, or signed out, the view says so and links to the
     Git page, where signing in lives.
   Switching and checking out need `service.control`; a refusal is shown in git's own words. Staging,
@@ -1435,6 +1514,11 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   terminal** (two panes in a window, `terminal/split-glyph.tsx`, with a tooltip: the bar's `+`
   stays New window and New session), Terminal actions and fullscreen. Below 30rem of
   emulator width, Terminal actions carries both agent commands and their exact arguments.
+  Fullscreen hides the phone pane bar only while the terminal is visible. Opening Sessions,
+  Files or Git with a shortcut, or narrowing the screen with a tool selected, brings the bar
+  back so a tap can return to the shell and its fullscreen exit. The two pane shortcuts also
+  work while a button in the terminal header has focus after a tap. Session and window
+  shortcuts stay with the terminal.
   The window strip reserves room for a readable tab before the other controls wrap.
   Search, snippets and terminal behaviour buttons are absent from the terminal page; search remains
   available through its shortcut. The workspace and standalone panes use one `TerminalActionsMenu`
@@ -1616,7 +1700,8 @@ live overlay movement/cancellation, nested drops and menu placement with unchang
 `tests/browser/terminal-diff.spec.ts` checks the working folder link, menu keyboard focus and the
 standalone shell's shorter menu on touch screens in both orientations. It switches panes with
 a file draft, exercises Back with the editor visible and hidden, verifies Cancel and Discard,
-and delays a save until after an undo.
+and delays a save until after an undo. It also checks that only the matching fork and revision
+lose the **Check out** button, alongside `lib/terminal/checkout-pull.test.js`.
 `lib/terminal/layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
 constraints alongside tree reconciliation, geometry and directional focus
 without a browser.
@@ -1639,5 +1724,14 @@ row to the folder the shell started in.
 
 **The page has no separate header or workspace bar.** A terminal is the one screen whose content *is* the
 viewport. "New session" sits alone in the rail's strip; the emulator title bar contains the two
-panel toggles and window tabs, with no shell, user or working-directory title. The one banner that stays
-is a missing login account — a broken feature rather than information.
+panel toggles and window tabs, with no shell, user or working-directory title.
+
+**A failed login stays visible in fullscreen.** `TerminalNotices` sits inside `TerminalFrame`, above
+the panes. It reports unavailable restart protection, a missing login account and the listing's
+`refused` shell. Only the opening session sees its latest failure, for up to five minutes or until
+it opens another window. For a shell that closed immediately it shows the account and the last lines the
+shell wrote, or names the shell if it said nothing. Only a failure for the default account suggests
+changing `JD_TERMINAL_USER`. Long lines wrap. The notices share at most a third of the available
+height and scroll by touch or keyboard. That leaves room for a running terminal or, with no
+sessions, a pane that scrolls to **Open session**. `terminal-ui.spec.ts` checks a refusal that
+arrives in fullscreen and a long unbroken message on a 320px touch screen.

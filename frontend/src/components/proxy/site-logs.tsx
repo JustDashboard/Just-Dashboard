@@ -451,7 +451,7 @@ function SiteErrors({
     }))
   }, [kinds, certificates, allRes, certRes])
   // Until the count is known, and if it never comes, the chip is its word.
-  const total = allRes?.matched && allRes.matched + (certRes?.matched ?? 0)
+  const total = allRes && allRes.matched + (certRes?.matched ?? 0)
 
   // The search the lines on screen are: the chosen kind's, or the whole
   // day's with the certificate lines woven in where they were asked apart.

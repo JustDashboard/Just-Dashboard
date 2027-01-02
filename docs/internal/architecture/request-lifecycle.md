@@ -16,6 +16,10 @@ instead, and credentials that fail are counted per address (below).
   handler at all. `httpx.RealIP` takes the last hop of the last `X-Forwarded-For` field from a
   trusted proxy, falling back to the last `X-Real-IP` only when that field is absent. A forwarded
   request without a valid client address gets a 403 before the allowlist can admit the proxy itself.
+  In `deploy/Caddyfile`, the dashboard's Caddy sets `X-Forwarded-For` from `{remote_host}`.
+  It disables HTTP/3 early data (`0rtt off`) because that placeholder is empty until the TLS
+  handshake completes. This keeps the first request on a resumed connection subject to the
+  same address check as every later request.
 - **Five limiters**, `NewLimiter(perMinute, burst)`: `loginLim` (10/5, per address, on top of the
   per-account lockout), `apiLim` (600/120, per credential), `destrLim` (30/10, destructive routes).
   The other two are narrower and described where they apply, below: `passkeyLim` (60/20, a passkey
@@ -135,6 +139,14 @@ instead, and credentials that fail are counted per address (below).
   `httpx.SetAudit` only names the entry this middleware writes, and it lets every GET by, so a GET
   worth a trail (a download, an export) writes its own entry with `s.recordAudit` or `AuditRead`;
   `TestNoGETHandlerOnlyLabelsAnAuditEntry` fails a GET handler that calls `SetAudit`.
+- **`httpx.Revalidate`** is last before a feature route's handler. A 200 written with `httpx.JSON` to a
+  GET carries a weak `ETag` over its body, and a request that names that tag in `If-None-Match` is
+  answered `304` with no body. All header fields count, including lists with commas inside quoted
+  tags. A wildcard alone cannot establish that the caller holds this JSON body. Allowlist, session, capability
+  and rate limit are asked first and the handler runs as ever, so a caller is told "unchanged" of exactly
+  the bytes they would have been sent. Answers stay `Cache-Control: no-store`; a page that wants the
+  `304` holds its last answer in its own memory and names the tag itself. Do not answer a read's body
+  with a hand-written `Write` where `httpx.JSON` would do: it is then sent whole every time.
 - **`httpx.RequireCSRF`** requires `X-JD-CSRF: 1` on every browser-session mutation, including login
   and partial 2FA sessions. The header makes a same-site sibling origin preflight, and this application
   grants no cross-origin browser access. Bearer tokens, agent mTLS and the HMAC webhook do not use

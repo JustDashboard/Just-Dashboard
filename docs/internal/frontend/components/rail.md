@@ -13,7 +13,9 @@ place so the reader can choose another item on return.
 
 `useDetailTab` reads the requested view, falls back to the first valid view and replaces the
 query on a change. It can remember a view and return the set already visited for a page keeping
-panes mounted. It preserves other query parameters. Test incoming links as well as clicks.
+panes mounted. It preserves other query parameters. Back and Forward follow the requested
+view even if the router never drew the intervening tab. Test incoming links and rapid history
+changes as well as clicks.
 
 ## A catalogue inside a task
 

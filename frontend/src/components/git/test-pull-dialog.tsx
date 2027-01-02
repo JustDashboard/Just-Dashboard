@@ -6,6 +6,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Play, Warning } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { plural } from "@/lib/format"
+import { itemRepository, listedPull, repositoryLabel } from "@/lib/git-pull-target"
 import { branchPlan, composeServiceLines, heldReason, previewBlocker } from "@/lib/pull-requests"
 import { notify } from "@/lib/toast"
 import type {
@@ -91,6 +92,11 @@ export function TestCheckoutPull({
           projectId={target.projectId}
           projectName={target.name}
           environmentId={target.environmentId}
+          selectionChanged={
+            !deployments.some(
+              (d) => d.projectId === target.projectId && d.environmentId === target.environmentId,
+            )
+          }
           pull={pull}
           preview={preview?.projectId === target.projectId ? preview : undefined}
           onStarted={(runId) => {
@@ -144,6 +150,7 @@ export function TestPullDialog({
   projectId,
   projectName,
   environmentId,
+  selectionChanged = false,
   pull,
   preview,
   info: given,
@@ -155,6 +162,8 @@ export function TestPullDialog({
   projectId: number
   projectName: string
   environmentId?: number
+  /** The checkout no longer lists the selected project for this request. */
+  selectionChanged?: boolean
   pull: GitPullRequest
   /** The preview this pull request already has, when it is being updated rather than created. */
   preview?: DeploymentPreview | null
@@ -171,13 +180,15 @@ export function TestPullDialog({
     { enabled: open && !given },
   )
   const info = given ?? fetched.data
-  // The freshest word on the pull request and its preview. The caller's row
-  // was read before the dialog opened; a head that moved since — which the
-  // server's refusal says — is answered by re-reading the listing, and its
-  // entry for this number is what the facts and the request are built from,
-  // so the second press sends the head the reader is now looking at.
-  const live = info?.pulls.find((candidate) => candidate.number === pull.number) ?? pull
-  const built = info?.previews.find((candidate) => candidate.number === pull.number) ?? preview
+  // Another project can have its own #7, even at this commit. Until the
+  // project confirms the same request, keep the original text for context
+  // but do not use it as authority to build.
+  const repository = repositoryLabel(itemRepository(pull))
+  const latest = listedPull(pull, info)
+  const live = latest ?? pull
+  const built = latest
+    ? (info?.previews.find((candidate) => candidate.number === pull.number) ?? preview)
+    : undefined
   const fork = Boolean(live.fork)
   const keeping = Boolean(built?.variablesCopiedRevision)
   // Undefined until touched, so the default follows the pull request rather
@@ -205,9 +216,12 @@ export function TestPullDialog({
 
   const production = info?.production?.environmentId ?? environmentId
   const blocker =
-    environmentId && production !== environmentId
-      ? "The production environment changed. Close the dialog and choose the project again."
-      : previewBlocker(info)
+    selectionChanged ||
+    (info && (!info.available || !latest || latest.state !== "open" || (!given && fetched.error)))
+      ? "This project could not confirm the same open pull request. Close the dialog and check the repository again."
+      : environmentId && production !== environmentId
+        ? "The production environment changed. Close the dialog and choose the project again."
+        : previewBlocker(info)
   const stack = info?.composePreview
   const branches = branchPlan(info?.databaseBranches, fork)
   // Nothing to build while the preview is ready at this commit, building,
@@ -306,7 +320,7 @@ export function TestPullDialog({
             {" · Project "}
             {projectId}
             {production ? " · Production environment " + production : ""}
-            {info?.repository && " · " + info.repository}
+            {repository && " · " + repository}
           </p>
           {where && (
             <p>

@@ -27,6 +27,8 @@ export function useAdopted<T>(
   poll: Pick<PollState<T>, "data" | "asked">,
 ): [T | undefined, (value: T) => void] {
   const [held, setHeld] = useState<Held<T>>()
+  // Once superseded, a press must not return if the poll later loses its answer.
+  if (held && (poll.asked ?? 0) >= held.step) setHeld(undefined)
   // From now and not from when the press was sent: a read that left in between may have been
   // answered before the press was.
   const adopt = useCallback((value: T) => setHeld({ value, step: nextStep() }), [])

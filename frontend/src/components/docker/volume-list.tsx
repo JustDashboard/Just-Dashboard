@@ -378,6 +378,8 @@ function WideRow({
 
 /** Why a row has no box to tick: Docker refuses to delete what a container holds. */
 function heldReason(volume: VolumeDetail) {
+  if (volume.usersUnread) return "Which containers mount it could not be read."
+  if (!volume.createdAt || !volume.driver) return "Docker could not identify this volume."
   return `Mounted by ${plural(volume.usedBy.length, "container")}: Docker deletes only a volume nothing mounts`
 }
 

@@ -77,7 +77,7 @@ export function StackPage() {
   const settled = !template || project.blueprint !== undefined
   const named = Boolean(project.blueprint?.stack)
   const [pace, setPace] = useState(stackPollInterval(undefined))
-  const stack = useStackState(project.projectId, named, pace)
+  const stack = useStackState(project.projectId, named, { intervalMs: pace, retainOnChange: true })
   // The release "Give every app its address" started, kept past the read
   // that no longer lists the apps as missing theirs.
   const [addressRun, setAddressRun] = useStartedRun<SmartStackAddressesStarted>(project.runs, stack)

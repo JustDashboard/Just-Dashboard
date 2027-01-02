@@ -22,8 +22,14 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
   the site's settings. Use **Save page** for each response, even if you have saved the site.
   **Reset draft** discards just that response's edits after confirmation
 - If you switch views, follow a link or use **Search** with unsaved site or response edits,
-  choose **Keep editing** to stay. The same choice protects changes in **Configuration → Settings**
-  for nginx. Back and Forward can ask where your browser supports it. Save before refreshing
+  choose **Keep editing** to stay. This also applies when opening **TLS report** or a log file
+  from the site's menu. **Rename and reload** asks before discarding drafts and changing
+  the name. The same choice protects nginx settings when you leave by keyboard shortcut.
+  Back and Forward can ask where your browser supports it. Save before refreshing the browser
+- In **Configuration → Settings**, saving an nginx file or restoring a revision refreshes
+  the settings automatically. Like **Read again**, this keeps your edits. If a setting you
+  edited changed value or moved to another file, choose **Keep my draft** or
+  **Use current value** before saving. A failed read leaves the last reading on screen.
 - Sites written as ordinary config, with a builder for auth and access rules
 - In **Sites**, choose **Review** beside the leftover route count to see which domains and files
   belong to deleted or archived deployments. Administrators confirm **Remove route** or **Remove all**
@@ -34,8 +40,11 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
   **Show nginx output** opens the complete, copyable test output when a notification offers it
 - Certificates through certbot, including DNS wildcards, with runway at a glance
 - Caddy's certificates listed with the projects that serve them. **Delete unused** opens a checklist
-  with only unused Caddy certificates selected by default. Review the names, sources and paths
-  before confirming. If a deletion fails, only the failed entries remain selected for retry
+  with only unused Caddy certificates selected by default. Review the names, sources, paths and
+  fingerprints before confirming. You can retry failed entries that are still unused.
+- Before deleting or revoking a certificate, check which sites and streams use it. A change
+  requires another review. A certificate renewed or replaced under the same name needs a new
+  selection. **Delete** also asks again if the sites using a password file change.
 - **Files** groups the public downloads for a certificate. Administrators can choose **Export key…**
   from the certificate's menu when a matching private key is available
 - A live TLS report, streams, ports and per-site traffic

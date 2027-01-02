@@ -308,10 +308,9 @@ test("storage is the file manager held inside the mounts", async ({ page }) => {
 })
 
 /**
- * The terminal's palette is read off the page's tokens through a probe. The
- * root reduced-motion rule gives every element a 0.01ms transition, and one
- * probe reused for each token was read on its way from the last colour, so
- * the ground came back as the foreground and the shell drew white.
+ * The terminal reads the page's tokens through a probe. A transition in the
+ * reduced-motion rule once left it reading the previous colour, so the ground
+ * came back as the foreground and the shell drew white.
  */
 test("the shell keeps its dark ground for a reader who asks for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })

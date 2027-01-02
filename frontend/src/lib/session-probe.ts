@@ -1,5 +1,8 @@
-import { readResponse } from "@/lib/api"
+import { answers, ANSWERS_CHANNEL } from "@/lib/answers"
+import { adoptEarlyReads, readResponse } from "@/lib/api"
 import { isTransient, waitAfterFailure } from "@/lib/backoff"
+import { EARLY_READS, EARLY_READS_CONTROL, earlyReads } from "@/lib/early-reads"
+import type { AuthStatus } from "@/lib/types"
 
 /**
  * The first question every page load asks: who is signed in. Only the server saying "nobody" is
@@ -73,6 +76,7 @@ export function waitingReason(err: unknown): string {
 
 /** Where the document's own script leaves the request it started, on `window`. */
 const EARLY_SESSION = "__jdSession"
+const WATCH = "__jdSessionWatch"
 
 /**
  * The probe, started by the document itself rather than by the app.
@@ -94,6 +98,13 @@ export function sessionProbeScript(apiBase: string): string {
   // The no-op catch keeps a failed request from being reported as unhandled before the
   // provider has mounted to handle it; the promise the provider takes still rejects.
   return (
+    // Cover the time before answers.ts opens its channel. A new cookie makes even a successful
+    // session response obsolete. An ordinary write invalidates just the page's early reads.
+    `try{if(window.BroadcastChannel){` +
+    `(window.${WATCH}=new window.BroadcastChannel(${JSON.stringify(ANSWERS_CHANNEL)}))` +
+    `.onmessage=function(e){if(e.data.forgotten)window.${EARLY_SESSION}=undefined;` +
+    `window.${EARLY_READS}=undefined;var c=window.${EARLY_READS_CONTROL};if(c)c.abort()}` +
+    `}}catch(e){};` +
     `try{(window.${EARLY_SESSION}=fetch(${url},{credentials:"include"}))` +
     `.catch(function(){})}catch(e){}`
   )
@@ -103,11 +114,60 @@ export function sessionProbeScript(apiBase: string): string {
  * The answer to the request the document started, once: the first probe of a page load takes it
  * and every later ask (a retry, a recheck) makes its own. Nothing when the document started none.
  */
-export function earlySession<T>(): Promise<T> | undefined {
+export function earlySession(live: () => boolean = () => true): Promise<AuthStatus> | undefined {
   if (typeof window === "undefined") return undefined
-  const holder = window as unknown as Record<string, Promise<Response> | undefined>
+  const holder = window as Window & {
+    [EARLY_SESSION]?: Promise<Response>
+    [WATCH]?: BroadcastChannel
+    [EARLY_READS_CONTROL]?: AbortController
+  }
+  holder[WATCH]?.close()
+  holder[WATCH] = undefined
+  const reads = earlyReads()
+  const controller = holder[EARLY_READS_CONTROL]
+  holder[EARLY_READS_CONTROL] = undefined
   const started = holder[EARLY_SESSION]
-  if (!started) return undefined
+  if (!started) {
+    controller?.abort()
+    return undefined
+  }
   holder[EARLY_SESSION] = undefined
-  return started.then((res) => readResponse<T>(res, "/auth/session"))
+  // Take both together, but put nothing in the shared store until this very probe succeeds.
+  // A retry might be made under a different account, even on the first load of the document.
+  const mark = answers.mark()
+  if (controller)
+    answers.session().addEventListener("abort", () => controller.abort(), { once: true })
+  let adopted = false
+  return started
+    .then(async (res) => {
+      const status = await readResponse<AuthStatus>(res, "/auth/session")
+      if (live() && !controller?.signal.aborted && mark === answers.mark() && mayAdopt(status)) {
+        adoptEarlyReads(reads)
+        adopted = true
+      }
+      return status
+    })
+    .finally(() => {
+      if (!adopted) controller?.abort()
+    })
+}
+
+/** A partial session or an answer without a usable identity cannot own page reads. */
+function mayAdopt(status: AuthStatus): boolean {
+  const user = status?.user
+  return (
+    status?.authenticated === true &&
+    !status.needsTotp &&
+    !status.needsEnrollment &&
+    !status.needsPasswordChange &&
+    !!user &&
+    !user.disabled &&
+    Number.isSafeInteger(user.id) &&
+    user.id > 0 &&
+    typeof user.role === "string" &&
+    user.role.length > 0 &&
+    Array.isArray(status.capabilities) &&
+    status.capabilities.includes("read") &&
+    status.capabilities.every((capability) => typeof capability === "string")
+  )
 }

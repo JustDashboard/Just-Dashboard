@@ -241,8 +241,6 @@ type ifaceSampler struct {
 	mu        sync.Mutex
 	now       func() time.Time
 	prev      map[string]ifaceBase
-	// devRead reads one process's view of /proc/net/dev; tests replace it.
-	devRead func(pid int32) (recv, send uint64, ok bool)
 }
 
 type ifaceBase struct {
@@ -257,7 +255,7 @@ type ifaceRate struct {
 }
 
 func newIfaceSampler() *ifaceSampler {
-	return &ifaceSampler{now: time.Now, maxWindow: netMaxWindow, prev: map[string]ifaceBase{}, devRead: readNetDev}
+	return &ifaceSampler{now: time.Now, maxWindow: netMaxWindow, prev: map[string]ifaceBase{}}
 }
 
 // measure reads each separate namespace once, through its oldest process.
@@ -265,7 +263,7 @@ func newIfaceSampler() *ifaceSampler {
 // inode: an inode is reused once a namespace is gone, and a restarted
 // container's new namespace must start a new baseline rather than difference
 // against the old one's counters.
-func (s *ifaceSampler) measure(rows []Process, hostNS string) map[string]ifaceRate {
+func (s *ifaceSampler) measure(rows []Process, hostNS string, devRead func(int32) (uint64, uint64, bool)) map[string]ifaceRate {
 	leaders := map[string]*Process{}
 	for i := range rows {
 		p := &rows[i]
@@ -284,7 +282,7 @@ func (s *ifaceSampler) measure(rows []Process, hostNS string) map[string]ifaceRa
 	}
 	reads := make(map[string]read, len(leaders))
 	for ns, l := range leaders {
-		recv, send, ok := s.devRead(l.PID)
+		recv, send, ok := devRead(l.PID)
 		key := ns + "|" + strconv.Itoa(int(l.PID)) + "|" + strconv.FormatInt(l.CreateTime.UnixMilli(), 10)
 		reads[ns] = read{key: key, recv: recv, send: send, ok: ok}
 	}
@@ -319,8 +317,8 @@ func (s *ifaceSampler) measure(rows []Process, hostNS string) map[string]ifaceRa
 }
 
 // readNetDev sums every interface but loopback in the namespace of pid.
-func readNetDev(pid int32) (recv, send uint64, ok bool) {
-	f, err := os.Open("/proc/" + strconv.Itoa(int(pid)) + "/net/dev")
+func (r *reader) readNetDev(pid int32) (recv, send uint64, ok bool) {
+	f, err := os.Open(r.pidDir(pid) + "/net/dev")
 	if err != nil {
 		return 0, 0, false
 	}

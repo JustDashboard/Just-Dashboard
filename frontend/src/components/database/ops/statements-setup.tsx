@@ -1,15 +1,16 @@
 "use client"
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
-import { errorMessage, get, post } from "@/lib/api"
+import { errorMessage, get } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
 import { FormFact, FormNote, Statement } from "@/components/form"
 import { SetupSequence } from "./setup-sequence"
 import { Notice } from "@/components/state"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { changePower, type PowerResponse } from "@/components/database/home/power"
+import { changePower } from "@/components/database/home/power"
 import { powerConfirmation } from "@/components/database/home/power-subject"
+import { requestRestart } from "@/components/database/home/restart"
 import { enableExtension, preloadStatements } from "@/components/database/ops/performance-api"
 import type { DbStatementsEnable } from "@/components/database/ops/performance-types"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
@@ -121,8 +122,9 @@ function StatementsSetup({
   onClose: () => void
   onDone: () => void
 }) {
-  const { id, conn, engine, summary, status } = useDatabase()
+  const { id, conn, engine, summary, status, powerTarget } = useDatabase()
   const { can } = useAuth()
+  const [openedFor] = useState(powerTarget)
   const [progress, setProgress] = useState<SetupProgress>(() => ({
     step: setupStart(enable) ?? "preload",
     state: "waiting",
@@ -146,7 +148,13 @@ function StatementsSetup({
     return () => window.clearInterval(timer)
   }, [since])
 
-  const restart = restartAnswer(summary?.power, can("service.control") && can("destructive"))
+  const restart =
+    summary?.power.restart && (!openedFor || powerTarget !== openedFor)
+      ? {
+          can: false as const,
+          reason: "Check the saved server and reopen setup before restarting.",
+        }
+      : restartAnswer(summary?.power, can("service.control") && can("destructive"))
   const busy = progress.state === "running"
   const name = conn.name
   const database = conn.database
@@ -188,7 +196,7 @@ function StatementsSetup({
     setSince(Date.now())
     try {
       const { settled } = await changePower(id, "restart", {
-        request: () => post<PowerResponse>(`/databases/${id}/power`, { action: "restart" }),
+        request: () => requestRestart(summary),
         read: async () => (await get<DbConnectionSummary>(`/databases/${id}`)).state,
       })
       status.refresh()

@@ -201,7 +201,7 @@ function Fleet() {
   // its project: the archive does not otherwise change under the reader, and
   // each row costs the server a history read.
   const archive = usePoll(
-    (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived" }, signal),
+    (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived", log: false }, signal),
     0,
   )
   // Every GitHub project's open pull requests, on the Git page's minute, for

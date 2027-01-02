@@ -60,7 +60,7 @@ func newGwHost(t *testing.T, allowlist ...string) *gwHost {
 
 	rec.on("nft -t -j list ruleset", fixture(t, "gateway-ruleset-ufw.json"))
 	rec.fail("firewall-cmd", "not running")
-	rec.on("ufw status", "Status: active\n")
+	rec.on("ufw status numbered", "Status: active\n")
 	rec.on("iptables -S DOCKER-USER", "-N DOCKER-USER\n")
 	// Nothing left to delete: the removal loop ends at the first failure.
 	rec.fail("iptables -D", "iptables: Bad rule (does a matching rule exist in that chain?).")

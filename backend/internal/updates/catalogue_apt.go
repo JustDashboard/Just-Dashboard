@@ -3,6 +3,8 @@ package updates
 import (
 	"bufio"
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -32,23 +34,28 @@ func (aptManager) ListInstalled(ctx context.Context) ([]InstalledPackage, error)
 		return nil, err
 	}
 	packages := parseDpkgList(out)
+	if err != nil {
+		err = fmt.Errorf("%w: dpkg-query: %w", errIncomplete, err)
+	}
 
 	// apt-mark is what separates the twelve things somebody installed from the
 	// nineteen hundred that came with them. Without it every Debian host reads
 	// as an unusable wall, so a failure here is not fatal — the flag simply
 	// stays false and the UI's "installed by hand" filter finds nothing.
-	if manual, err := run(ctx, 30*time.Second, "apt-mark", "showmanual"); err == nil {
-		explicit := map[string]bool{}
-		for _, line := range strings.Split(manual, "\n") {
-			if line = strings.TrimSpace(line); line != "" {
-				explicit[baseName(line)] = true
-			}
-		}
-		for i := range packages {
-			packages[i].Explicit = explicit[baseName(packages[i].Name)]
+	manual, markErr := run(ctx, 30*time.Second, "apt-mark", "showmanual")
+	if markErr != nil {
+		return packages, errors.Join(err, fmt.Errorf("%w: apt-mark: %w", errIncomplete, markErr))
+	}
+	explicit := map[string]bool{}
+	for _, line := range strings.Split(manual, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			explicit[baseName(line)] = true
 		}
 	}
-	return packages, nil
+	for i := range packages {
+		packages[i].Explicit = explicit[baseName(packages[i].Name)]
+	}
+	return packages, err
 }
 
 // parseDpkgList reads the tab-separated table dpkgListFormat asks for.

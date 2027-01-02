@@ -41,6 +41,11 @@ import {
   type NetRate,
 } from "@/components/docker/containers"
 import { useStackControl } from "@/components/docker/stack-actions"
+import {
+  checkingStacks,
+  stacksUnavailable,
+  useComposeWait,
+} from "@/components/docker/use-compose-jobs"
 import { InventorySort } from "@/components/docker/inventory-toolbar"
 import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useStackChoice, type StackRow } from "@/components/docker/stack-bulk"
@@ -143,9 +148,8 @@ export function StacksTab() {
     (signal) => get<ComposeStack[]>("/docker/stacks/", undefined, signal),
     15_000,
     [],
-    { key: "/docker/stacks/" },
+    { key: "/docker/stacks/", retainOnChange: true },
   )
-  const { confirm, dialog } = useConfirm(list)
   // The engine's name is a fact, not a reading: read once a few minutes.
   const info = usePoll<DockerEngineInfo>(
     (signal) => get<DockerEngineInfo>("/docker/info", undefined, signal),
@@ -255,7 +259,8 @@ export function StacksTab() {
   // narrowed a moment later.
   const ownersPending = KINDS.has(rememberedKind) && !framed && !feed.dropped && !ownersWaited
   const kind = (
-    KINDS.has(rememberedKind) && (ownersPending || kinds[rememberedKind as StackKind] > 0)
+    KINDS.has(rememberedKind) &&
+    (ownersPending || !list.data || kinds[rememberedKind as StackKind] > 0)
       ? rememberedKind
       : ""
   ) as StackKind | ""
@@ -283,11 +288,20 @@ export function StacksTab() {
   )
   const listKey = [query, state, kind].join("\u0000")
 
-  const { pending, act, actMany } = useStackControl(refreshStacks)
+  const { pending, act, actMany, waiting: jobsWaiting } = useStackControl(refreshStacks)
+  // A write withdraws the list even while a bulk command is running. Keep the
+  // rows and their selection in place, but only a new answer can allow a command.
+  const waiting = list.error
+    ? stacksUnavailable
+    : list.loading || !list.data
+      ? checkingStacks
+      : jobsWaiting
+  const { confirm, dialog } = useConfirm(list, { rows, waiting, act, pending, actMany })
   const { ref: inventoryRef, wide, maxPorts } = useInventoryLayout()
   const choice = useStackChoice({
     wide,
     rows,
+    waiting,
     confirm,
     actMany,
     scope: JSON.stringify([query, state, kind]),
@@ -317,7 +331,6 @@ export function StacksTab() {
       Create stack
     </Button>
   )
-  const header = <PageContext eyebrow="Docker" title="Stacks" />
   const newStackDialog = (
     <NewStackDialog
       open={creating && canCreate}
@@ -329,16 +342,9 @@ export function StacksTab() {
     />
   )
 
-  if (list.error && !list.data) {
-    return (
-      <Page>
-        {header}
-        <ErrorState error={list.error} what="the stacks" onRetry={list.refresh} />
-      </Page>
-    )
-  }
-
   const loaded = list.data !== undefined && !ownersPending
+  const wait = useComposeWait(loaded && can("system.admin") ? waiting : undefined)
+  const failed = list.data === undefined ? list.error : undefined
   const running = lines.filter((line) => line.stack.running > 0).length
   // The services the files declare: a leftover container is said on its row, not counted here.
   const services = lines.reduce((n, line) => n + declaredCount(line), 0)
@@ -384,7 +390,7 @@ export function StacksTab() {
       ]}
     >
       <Page rise {...inspection.bindings}>
-        {header}
+        <PageContext eyebrow="Docker" title="Stacks" />
 
         <DockerIdentity
           page="Stacks"
@@ -401,12 +407,13 @@ export function StacksTab() {
             ) : undefined
           }
           facts={
-            !loaded ? (
+            failed ? undefined : !loaded ? (
               <TextShimmer>Reading the stacks…</TextShimmer>
             ) : stacks.length === 0 ? (
               <span>No stacks deployed</span>
             ) : (
               <>
+                {wait}
                 <Fact className="numeric">
                   {running} of {plural(stacks.length, "stack")} running
                 </Fact>
@@ -422,10 +429,12 @@ export function StacksTab() {
             )
           }
           // On a server with none, the empty state offers it.
-          command={loaded && stacks.length === 0 ? undefined : createButton}
+          command={failed || (loaded && stacks.length === 0) ? undefined : createButton}
         />
 
-        {loaded && stacks.length === 0 ? (
+        {failed ? (
+          <ErrorState error={failed} what="the stacks" onRetry={list.refresh} />
+        ) : loaded && stacks.length === 0 ? (
           <EmptyState
             icon={Layers}
             title="No compose stacks found"
@@ -489,6 +498,7 @@ export function StacksTab() {
                 sort={sort}
                 onSort={chooseSort}
                 pending={pending}
+                waiting={waiting}
                 confirm={confirm}
                 act={act}
                 onOpen={openStack}

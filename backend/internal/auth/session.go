@@ -72,19 +72,31 @@ func (s *Service) CheckSession(ctx context.Context, token string) (*Session, *Us
 	return s.resolveSession(ctx, token, false)
 }
 
+const resolveSessionQuery = `SELECT s.id, s.user_id, s.twofa_passed, s.auth_method, s.hub_user, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, ` + accountCols + `
+	FROM sessions s LEFT JOIN users u INDEXED BY idx_users_request ON u.id = s.user_id WHERE s.token_hash = ?`
+
+// useNotedEvery is how old the record of a session's or a key's last use may
+// get before a request writes it again. The write is not waited for
+// (store.Soon): losing one leaves the session looking idle for longer than it
+// was, which only ever ends it sooner.
+const useNotedEvery = 30 * time.Second
+
 func (s *Service) resolveSession(ctx context.Context, token string, use bool) (*Session, *User, error) {
 	if token == "" {
 		return nil, nil, ErrSessionInvalid
 	}
 	var (
 		sess               Session
+		account            accountRow
 		passed             int
 		created, seen, exp int64
 	)
-	err := s.st.DB.QueryRowContext(ctx,
-		`SELECT id, user_id, twofa_passed, auth_method, hub_user, ip, user_agent, created_at, last_seen_at, expires_at
-		 FROM sessions WHERE token_hash = ?`, HashToken(token)).
-		Scan(&sess.ID, &sess.UserID, &passed, &sess.AuthMethod, &sess.HubUser, &sess.IP, &sess.UserAgent, &created, &seen, &exp)
+	// The session and its account in one statement, kept parsed: this runs
+	// before every request, so what it costs every page pays for every
+	// answer.
+	err := s.st.PreparedRow(ctx, resolveSessionQuery, HashToken(token)).
+		Scan(append([]any{&sess.ID, &sess.UserID, &passed, &sess.AuthMethod, &sess.HubUser, &sess.IP, &sess.UserAgent, &created, &seen, &exp},
+			account.into()...)...)
 	if err == sql.ErrNoRows {
 		return nil, nil, ErrSessionInvalid
 	}
@@ -113,7 +125,7 @@ func (s *Service) resolveSession(ctx context.Context, token string, use bool) (*
 		s.st.DB.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, sess.ID)
 		return nil, nil, ErrSessionInvalid
 	}
-	u, err := s.UserByID(ctx, sess.UserID)
+	u, err := account.user()
 	if err != nil {
 		return nil, nil, ErrSessionInvalid
 	}
@@ -138,8 +150,8 @@ func (s *Service) resolveSession(ctx context.Context, token string, use bool) (*
 		}
 	}
 
-	if now.Sub(sess.LastSeenAt) > 30*time.Second {
-		s.st.DB.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, now.Unix(), sess.ID)
+	if now.Sub(sess.LastSeenAt) > useNotedEvery {
+		s.st.Soon("session "+sess.ID, `UPDATE sessions SET last_seen_at = ? WHERE id = ? AND last_seen_at < ?`, now.Unix(), sess.ID, now.Unix())
 		sess.LastSeenAt = now
 	}
 	return &sess, u, nil

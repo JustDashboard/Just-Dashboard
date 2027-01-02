@@ -1,4 +1,5 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
+import { changedElsewhere } from "./instant-fixture"
 import { choosePageView, openPageViews } from "./page-views"
 import { expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
@@ -352,6 +353,30 @@ test("a blocked session names the one it is behind, whole, and each opens the ot
   await expect(detailView(page).getByRole("link", { name: "Open session 12,3301" })).toBeVisible()
   await choosePageView(page, "Activity")
   await expect(detailView(page).getByText("Waiting for")).toBeVisible()
+})
+
+test("the session list stays in place without stop actions during a replacement read", async ({
+  page,
+}) => {
+  const refresh = held<typeof ACTIVITY>()
+  let waiting = false
+  const ops = await mockOps(page, {
+    answers: { "GET 1/activity": () => (waiting ? refresh.until : ACTIVITY) },
+  })
+  await visit(page, "/databases/1/performance?view=sessions")
+  const cancel = page.getByRole("button", { name: "Cancel the statement of session 52" })
+  await expect(cancel).toBeEnabled()
+  const calls = ops.calls.get("GET 1/activity") ?? 0
+  waiting = true
+  try {
+    await changedElsewhere(page, "/databases/1/maintenance")
+    await expect.poll(() => ops.calls.get("GET 1/activity")).toBeGreaterThan(calls)
+    await expect(cancel).toHaveCount(0)
+    await expect(region(page, "Sessions").getByText("billing-worker").first()).toBeVisible()
+  } finally {
+    refresh.release(ACTIVITY)
+  }
+  await expect(cancel).toBeEnabled()
 })
 
 test("cancelling and terminating are confirmed with the session named, and sent for it", async ({
@@ -1003,6 +1028,93 @@ test("a maintenance run the engine refuses says so in its words", async ({ page 
   await page.getByRole("menuitem", { name: "Analyze", exact: true }).click()
   await expect(dialog(page)).toContainText("The engine refused")
   await expect(dialog(page)).toContainText('relation "public.orders" does not exist')
+})
+
+test("a table's maintenance can be stopped while its own write refreshes the table", async ({
+  page,
+}) => {
+  const command = held<null>()
+  const refresh = held<typeof TABLESTATS>()
+  let running = false
+  let refreshing = false
+  const ops = await mockOps(page, {
+    answers: {
+      "GET 1/tablestats": () => {
+        if (!running) return TABLESTATS
+        refreshing = true
+        return refresh.until
+      },
+      "POST 1/maintenance": () => {
+        running = true
+        return command.until
+      },
+    },
+  })
+  await visit(page, "/databases/1/performance/tables/public.orders?tab=maintenance")
+  const analyze = detailView(page).getByRole("button", {
+    name: "Analyze: public.orders",
+    exact: true,
+  })
+  try {
+    await analyze.click()
+    await expect
+      .poll(() => ops.sent.at(-1))
+      .toMatchObject({
+        request: "POST 1/maintenance",
+        body: { action: "analyze", schema: "public", table: "orders" },
+      })
+    await expect.poll(() => refreshing).toBe(true)
+    await dialog(page).getByRole("button", { name: "Stop", exact: true }).click()
+    await expect(dialog(page)).toContainText("Stopped")
+    await dialog(page).getByRole("button", { name: "Close" }).first().click()
+    await expect(analyze).toBeDisabled()
+    refresh.release(TABLESTATS)
+    await expect(analyze).toBeEnabled()
+    expect(ops.sent).toHaveLength(1)
+  } finally {
+    command.release(null)
+    refresh.release(TABLESTATS)
+  }
+})
+
+test("a failed maintenance recheck can be retried without leaving the table", async ({ page }) => {
+  let down = false
+  const ops = await mockOps(page, {
+    answers: {
+      "GET 1/maintenance": () => (down ? failing("maintenance unavailable") : POSTGRES_ACTIONS),
+    },
+  })
+  await visit(page, "/databases/1/performance/tables/public.orders?tab=maintenance")
+  const view = detailView(page)
+  const vacuum = view.getByRole("button", { name: "Vacuum full: public.orders" })
+  await vacuum.click()
+  down = true
+  await dialog(page).getByRole("button", { name: "Vacuum full" }).click()
+  await expect.poll(() => ops.calls.get("GET 1/maintenance")).toBeGreaterThanOrEqual(3)
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+  await expect(view).toContainText("maintenance unavailable")
+  down = false
+  await view.getByRole("button", { name: "Try again" }).click()
+  await expect(vacuum).toBeEnabled()
+  expect(ops.sent).toEqual([])
+})
+
+test("a maintenance question cannot run an action the server has withdrawn", async ({ page }) => {
+  let offered = POSTGRES_ACTIONS
+  const ops = await mockOps(page, { answers: { "GET 1/maintenance": () => offered } })
+  await visit(page, "/databases/1/performance/tables/public.orders?tab=maintenance")
+  await detailView(page).getByRole("button", { name: "Vacuum full: public.orders" }).click()
+  const confirm = dialog(page).getByRole("button", { name: "Vacuum full" })
+  await expect(confirm).toBeEnabled()
+  offered = {
+    ...POSTGRES_ACTIONS,
+    actions: POSTGRES_ACTIONS.actions.filter((action) => action.id !== "vacuum_full"),
+  }
+  await confirm.click()
+  await expect(dialog(page)).toContainText("The maintenance available for this target has changed")
+  await expect(confirm).toBeDisabled()
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+  expect(ops.sent).toEqual([])
 })
 
 test("a protected connection keeps the ways to stop work and draws nothing that changes it", async ({
@@ -2535,13 +2647,16 @@ test("a statement owns its view and returns to the same filtered list", async ({
 test("a session that ends while its page is open is said to have ended, and offers nothing to stop", async ({
   page,
 }) => {
-  let gone = false
+  const ended = { ...ACTIVITY, sessions: ACTIVITY.sessions.filter((entry) => entry.pid !== "52") }
+  const refresh = held<typeof ACTIVITY>()
+  let listing: typeof ACTIVITY | Promise<typeof ACTIVITY> = ACTIVITY
   const ops = await mockOps(page, {
     answers: {
-      "GET 1/activity": () =>
-        gone
-          ? { ...ACTIVITY, sessions: ACTIVITY.sessions.filter((entry) => entry.pid !== "52") }
-          : ACTIVITY,
+      "GET 1/activity": () => listing,
+      "POST 1/activity/cancel": () => {
+        listing = ended
+        return { cancelled: "52" }
+      },
     },
   })
   await visit(page, "/databases/1/performance/sessions/52")
@@ -2554,7 +2669,6 @@ test("a session that ends while its page is open is said to have ended, and offe
   await page.getByRole("menuitem", { name: "Cancel statement" }).click()
   await expect(dialog(page)).toContainText("Cancel statement")
   await expect(dialog(page)).toContainText("Session 52")
-  gone = true
   await dialog(page).getByRole("button", { name: "Stop the statement" }).click()
   await expect.poll(() => ops.sent.map((sent) => sent.request)).toEqual(["POST 1/activity/cancel"])
   expect(ops.sent[0].body).toEqual({ pid: "52" })
@@ -2565,12 +2679,129 @@ test("a session that ends while its page is open is said to have ended, and offe
   await expect(
     page.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
   ).toHaveCount(0)
-  await session.getByRole("button", { name: "More for session 52" }).click()
-  await expect(page.getByRole("menuitem")).toHaveText(["Open in Query", "Copy statement"])
-  await page.keyboard.press("Escape")
+  // Another tab's write takes the list away. An ended session stays ended.
+  const calls = ops.calls.get("GET 1/activity") ?? 0
+  listing = refresh.until
+  try {
+    await changedElsewhere(page, "/databases/1/maintenance")
+    await expect.poll(() => ops.calls.get("GET 1/activity")).toBeGreaterThan(calls)
+    await expect(session).toContainText("Ended, shown as it was last seen")
+    await session.getByRole("button", { name: "More for session 52" }).click()
+    await expect(page.getByRole("menuitem")).toHaveText(["Open in Query", "Copy statement"])
+    await page.keyboard.press("Escape")
+  } finally {
+    refresh.release(ended)
+  }
   // It is a state of the page, not a failure of it.
   await expect(page.getByText(/could not/i)).toHaveCount(0)
   await expect(rail(page, "Sessions")).toHaveCount(0)
+})
+
+test("a session that ends during the stop recheck keeps its last detail", async ({ page }) => {
+  const ended = { ...ACTIVITY, sessions: ACTIVITY.sessions.filter((entry) => entry.pid !== "52") }
+  const refresh = held<typeof ACTIVITY>()
+  let checking = false
+  let reads = 0
+  const ops = await mockOps(page, {
+    answers: {
+      "GET 1/activity": () => (!checking ? ACTIVITY : ++reads === 1 ? ended : refresh.until),
+    },
+  })
+  await visit(page, "/databases/1/performance/sessions/52")
+  const session = about(page, "About session 52")
+  await session.getByRole("button", { name: "More for session 52" }).click()
+  await page.getByRole("menuitem", { name: "Cancel statement" }).click()
+  checking = true
+  try {
+    await dialog(page).getByRole("button", { name: "Stop the statement" }).click()
+    await expect.poll(() => reads).toBeGreaterThan(1)
+    await expect(dialog(page).getByRole("button", { name: "Stop the statement" })).toBeDisabled()
+  } finally {
+    refresh.release(ended)
+  }
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+  await expect(session).toContainText("Ended, shown as it was last seen")
+  await expect(detailView(page)).toContainText("SELECT count(*) FROM order_items")
+  expect(ops.sent).toEqual([])
+})
+
+test("a refused stop waits for a new answer and cannot follow a reused session id", async ({
+  page,
+}) => {
+  const refresh = held<typeof ACTIVITY>()
+  let refused = false
+  const ops = await mockOps(page, {
+    answers: {
+      "GET 1/activity": () => (refused ? refresh.until : ACTIVITY),
+      "POST 1/activity/kill": () => {
+        refused = true
+        return failing("The engine refused to stop this session", 400)
+      },
+    },
+  })
+  await visit(page, "/databases/1/performance/sessions/52")
+  await about(page, "About session 52").getByRole("button", { name: "More for session 52" }).click()
+  await page.getByRole("menuitem", { name: "Terminate session" }).click()
+  const terminate = dialog(page).getByRole("button", { name: "Terminate session" })
+  try {
+    await terminate.click()
+    await expect(dialog(page)).toContainText("Waiting for the server to confirm the session")
+    await expect(terminate).toBeDisabled()
+    refresh.release({
+      ...ACTIVITY,
+      sessions: ACTIVITY.sessions.map((entry) =>
+        entry.pid === "52" ? { ...entry, connectedAt: NOW } : entry,
+      ),
+    })
+    await expect(dialog(page)).toContainText("This session is no longer available to terminate")
+    await expect(terminate).toBeDisabled()
+    await dialog(page).getByRole("button", { name: "Cancel" }).click()
+    expect(ops.sent.map((sent) => sent.request)).toEqual(["POST 1/activity/kill"])
+  } finally {
+    refresh.release(ACTIVITY)
+  }
+})
+
+test("a statement replaced before the next poll cannot be cancelled from the old question", async ({
+  page,
+}) => {
+  let changed = false
+  const ops = await mockOps(page, {
+    answers: {
+      "GET 1/activity": () =>
+        changed
+          ? {
+              ...ACTIVITY,
+              sessions: ACTIVITY.sessions.map((entry) =>
+                entry.pid === "52" ? { ...entry, query: "SELECT 2" } : entry,
+              ),
+            }
+          : ACTIVITY,
+    },
+  })
+  await visit(page, "/databases/1/performance?view=sessions")
+  await page.getByRole("button", { name: "Cancel the statement of session 52" }).click()
+  const stop = dialog(page).getByRole("button", { name: "Stop the statement" })
+  await expect(stop).toBeEnabled()
+  changed = true
+  await stop.click()
+  await expect(dialog(page)).toContainText("This statement is no longer running")
+  await expect(stop).toBeDisabled()
+  expect(ops.sent).toEqual([])
+})
+
+test("a saved connection moved to another server cannot take a stop with it", async ({ page }) => {
+  const summaries = { 1: { host: "db.example.test" } }
+  const ops = await mockOps(page, { rows: { 1: { ...summaries[1] } }, summaries })
+  await visit(page, "/databases/1/performance?view=sessions")
+  await page.getByRole("button", { name: "Terminate session 12,3301" }).click()
+  const terminate = dialog(page).getByRole("button", { name: "Terminate session" })
+  await expect(terminate).toBeEnabled()
+  summaries[1].host = "another.example.test"
+  await terminate.click()
+  await expect(dialog(page)).toContainText("The database connection has changed")
+  await expect(terminate).toBeDisabled()
+  expect(ops.sent).toEqual([])
 })
 
 test("terminating is in the page's menu, never its command, and asks first", async ({ page }) => {

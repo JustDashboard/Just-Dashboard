@@ -9,15 +9,18 @@ import { afterAll, expect, test } from "bun:test"
 const heard = []
 const saved = { window: globalThis.window, fetch: globalThis.fetch }
 let fetches = 0
+let reading
 globalThis.window = {
   addEventListener: (type, listener) => heard.push({ type, listener }),
   removeEventListener: () => {},
   dispatchEvent: () => true,
 }
-globalThis.fetch = () => {
+globalThis.fetch = (_, { signal }) => {
   fetches++
+  reading = signal
   return new Promise(() => {})
 }
+const { answers } = await import("../lib/answers")
 const { WORKING_STATE_CLEARED } = await import("../lib/view-state")
 const { readProjectsAgain } = await import("./use-projects")
 const { otherEnvironmentsTab } = await import("../components/docker/use-other-environments")
@@ -51,4 +54,23 @@ test("signing out forgets the Containers list's staging and preview names", () =
   expect(otherEnvironmentsTab.named.size).toBe(0)
   expect(otherEnvironmentsTab.answered.size).toBe(0)
   expect(otherEnvironmentsTab.generation).toBe(generation + 1)
+})
+
+test("a Hub switch or a change of role also ends the fleet read and drops environment names", () => {
+  for (const change of [() => answers.hear({ forgotten: true }), () => answers.forget()]) {
+    signOut()
+    readProjectsAgain()
+    const before = fetches
+    const signal = reading
+    otherEnvironmentsTab.named.set(120, { projectId: 10, name: "Staging" })
+    answers.hear({ changed: "/deploy/7/stop" })
+    expect(signal.aborted).toBe(false)
+    expect(otherEnvironmentsTab.named.has(120)).toBe(true)
+    change()
+    expect(signal.aborted).toBe(true)
+    expect(otherEnvironmentsTab.named.size).toBe(0)
+    expect(fetches).toBe(before)
+    readProjectsAgain()
+    expect(fetches).toBe(before + 1)
+  }
 })

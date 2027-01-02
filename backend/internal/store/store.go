@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 
 	_ "modernc.org/sqlite"
@@ -32,6 +33,9 @@ type Store struct {
 	// handles are the pools Open made beside DB, to close with the store.
 	handles []*sql.DB
 	guard   *walGuard
+	// statements are the queries Prepared has parsed, by their text.
+	statements sync.Map
+	soon       soonWrites
 }
 
 // Bulk is the writer for rows nobody would miss the last seconds of: metric
@@ -1869,11 +1873,24 @@ CREATE INDEX IF NOT EXISTS idx_deploy_runs_queue
 -- order lets the ranking read ids from the index alone instead of sorting rows.
 CREATE INDEX IF NOT EXISTS idx_deploy_runs_project_requested
   ON deploy_runs(project_id, requested_at DESC, id DESC);
+-- What every request reads of the account behind its session. An account's
+-- picture sits in the middle of its row, and SQLite reaches the columns after
+-- it by reading the picture's pages one after another, up to 512 KB of them on
+-- every request; this holds those columns without it. It is written when an
+-- account signs in or is changed.
+CREATE INDEX IF NOT EXISTS idx_users_request ON users(id, username, role, totp_enabled,
+  disabled, must_change_pw, last_login_at, created_at, display_name, avatar_at,
+  needs_onboarding, hidden_sections);
 -- The git watcher asks for each environment's newest run every five seconds,
 -- and the table is never pruned; nothing else led on the environment, so
 -- that was a walk of the table and an index built for each execution.
 CREATE INDEX IF NOT EXISTS idx_deploy_runs_environment
   ON deploy_runs(environment_id, id);
+-- Every open project page asks which run made its live release, every five
+-- seconds. release_id is stored after the run's log, so without an index each
+-- answer read past every log the table has ever kept.
+CREATE INDEX IF NOT EXISTS idx_deploy_runs_release
+  ON deploy_runs(release_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_deploy_runs_idempotency
   ON deploy_runs(project_id, environment_id, operation, idempotency_key)
   WHERE idempotency_key <> '';
@@ -2354,7 +2371,7 @@ func Open(dataDir string) (*Store, error) {
 	// writer never contends with itself under WebSocket fan-out. Four is for
 	// the writer's sake only: the reads that take long have a pool of their
 	// own (Reader), so they do not use these up.
-	db.SetMaxOpenConns(4)
+	keepConnections(db, 4)
 	if _, err := db.ExecContext(context.Background(), schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -2475,7 +2492,7 @@ func (s *Store) openHandle(path, pragmas string, connections int) (*sql.DB, erro
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(connections)
+	keepConnections(db, connections)
 	if err := db.PingContext(context.Background()); err != nil {
 		db.Close()
 		return nil, err
@@ -2484,7 +2501,18 @@ func (s *Store) openHandle(path, pragmas string, connections int) (*sql.DB, erro
 	return db, nil
 }
 
+// keepConnections lets a pool open n connections and keep every one of them.
+// database/sql keeps two unless told, and closes the rest as soon as they are
+// put back; a page opening asks for more than two at once, and each connection
+// opened for it reads the whole schema before its first answer, which costs
+// about a hundred ordinary queries (BenchmarkFirstQuery).
+func keepConnections(db *sql.DB, n int) {
+	db.SetMaxOpenConns(n)
+	db.SetMaxIdleConns(n)
+}
+
 func (s *Store) Close() error {
+	s.soon.close()
 	// The other handles first: the guard is released only on the way to
 	// closing the last connection to the database.
 	for _, db := range s.handles {
@@ -2525,7 +2553,7 @@ func (s *Store) SingleConnection() {
 
 func (s *Store) Setting(ctx context.Context, key string) (string, bool, error) {
 	var v string
-	err := s.DB.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
+	err := s.PreparedRow(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
 	if err == sql.ErrNoRows {
 		return "", false, nil
 	}

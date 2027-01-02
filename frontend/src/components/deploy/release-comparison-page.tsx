@@ -94,7 +94,7 @@ export function ReleaseComparisonPage({
   runId,
 }: ComparisonAddress) {
   const project = usePoll(
-    (signal) => get<ProjectDetail>(`/deploy/${projectId}`, undefined, signal),
+    (signal) => get<ProjectDetail>(`/deploy/${projectId}`, { log: false }, signal),
     0,
     [projectId],
   )

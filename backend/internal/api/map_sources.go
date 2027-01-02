@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 )
 
 // Every source the server map reads, held between requests.
@@ -92,7 +94,7 @@ func readMapSource[T any](c *mapSources, spec mapSourceSpec, fn func(context.Con
 		done := make(chan struct{})
 		e.inflight = done
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), spec.limit)
+			ctx, cancel := context.WithTimeout(dockerx.ReadToShow(context.Background(), true), spec.limit)
 			defer cancel()
 			value, err := fn(ctx)
 			c.mu.Lock()

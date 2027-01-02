@@ -7,7 +7,6 @@ import {
   defineEditorTheme,
   EDITOR_THEME,
 } from "@/components/monaco-runtime"
-import { CODE_FONT } from "@/lib/code-font"
 import { cn } from "@/lib/utils"
 
 const DiffEditor = dynamic(() => loadEditorModule().then((mod) => mod.DiffEditor), {
@@ -60,7 +59,6 @@ export function VersionDiff({
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           automaticLayout: true,
-          fontFamily: CODE_FONT,
           fontSize: 13,
           lineHeight: 20,
           renderLineHighlight: "none",

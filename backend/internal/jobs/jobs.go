@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
@@ -346,6 +347,9 @@ func (m *Manager) run(ctx context.Context, cancel context.CancelFunc, e *entry, 
 	err := safego.Try(m.log, "job", func() error {
 		return run(ctx, &emitter{entry: e, manager: m})
 	})
+	// The request that began it was answered long ago, and the page asks again
+	// the moment it reads that the job has ended.
+	hostexec.ForgetReads()
 	if saveErr := e.finish(err, ctx.Err(), m.log); saveErr != nil && m.log != nil {
 		m.log.Warn("could not save job outcome", "id", e.snapshotJob().ID, "err", saveErr)
 	}

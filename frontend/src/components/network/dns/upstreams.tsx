@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { useEdits } from "@/hooks/use-edits"
 import { del, post, ApiError } from "@/lib/api"
@@ -161,7 +161,10 @@ export function ResolverSettings({
   onOutcome: (outcome: ResolverOutcome | undefined) => void
 }) {
   const { can } = useAuth()
-  const [refused, setRefused] = useState<string>()
+  // A stopped resolver can report empty lists. Keep comparing a pending
+  // clear with its last running values until it recovers or we discard it.
+  const [lastRunning, setLastRunning] = useState<DNSView>()
+  const [refused, setRefused] = useState<{ asked?: number; message: string }>()
   const [planError, setPlanError] = useState<string>()
   const [planning, setPlanning] = useState(false)
   const [verificationNames, setVerificationNames] = useState("")
@@ -177,7 +180,7 @@ export function ResolverSettings({
     set,
     discard,
     settle: settleEdits,
-  } = useEdits<Draft>(baseline(view), asked)
+  } = useEdits<Draft>(baseline(readOnly && lastRunning ? lastRunning : view), asked)
   const edit = (patch: Partial<Draft>) => {
     set(patch)
     onOutcome(undefined)
@@ -224,22 +227,35 @@ export function ResolverSettings({
   }
   const changes = Object.values(changed).filter(Boolean).length
   const dirty = changes > 0
+  const retain = dirty ? (readOnly ? lastRunning : view) : undefined
+  if (retain !== lastRunning) setLastRunning(retain)
   // Applying and resetting are destructive routes: an administrator's session
   // narrowed to less was offered both and refused by the server.
   const blocked = !can("system.admin")
     ? "Changing the host resolver requires an administrator."
     : !can("destructive")
       ? "An administrator with destructive permission can change the host resolver."
-      : (readOnly ?? refused)
+      : (readOnly ?? (refused && refused.asked === asked ? refused.message : undefined))
   const canEdit = !blocked
   const invalid = Boolean(serversError || fallbackError)
+  // A plan or its confirmation can outlive the permission to apply it.
+  const permission = useRef(0)
+  useLayoutEffect(
+    () => () => {
+      permission.current++
+    },
+    [canEdit],
+  )
 
   const finish = (applied: DNSApplied) => {
     onOutcome({ kind: "applied", applied })
     onChanged()
   }
   const refuse = (err: unknown) => {
-    if (err instanceof ApiError && err.code === "network_read_only") setRefused(err.message)
+    if (!(err instanceof ApiError) || err.code !== "network_read_only") return false
+    // The next successful reading can show that resolved has restarted.
+    setRefused({ asked, message: err.message })
+    return true
   }
 
   const body = {
@@ -257,18 +273,19 @@ export function ResolverSettings({
   // dialog promises to check is exactly what the change will be held to.
   const save = async (): Promise<boolean> => {
     if (!dirty || invalid || !canEdit || planning) return false
+    const attempt = permission.current
     setPlanning(true)
     setPlanError(undefined)
     let plan: DNSVerification
     try {
       plan = await post<DNSVerification>("/network/dns/verification-plan", body)
     } catch (err) {
-      refuse(err)
-      setPlanError(err instanceof Error ? err.message : String(err))
+      if (!refuse(err)) setPlanError(err instanceof Error ? err.message : String(err))
       return false
     } finally {
       setPlanning(false)
     }
+    if (attempt !== permission.current) return false
     return new Promise<boolean>((resolve) => {
       const done = (saved: boolean) => {
         settle.current = undefined
@@ -309,6 +326,10 @@ export function ResolverSettings({
           </>
         ),
         action: async () => {
+          if (attempt !== permission.current) {
+            done(false)
+            return "reported"
+          }
           try {
             const applied = await post<DNSApplied>("/network/dns/", body)
             // What was typed while the checks were planned is not in `body`, and stays.
@@ -316,7 +337,10 @@ export function ResolverSettings({
             finish(applied)
             done(true)
           } catch (err) {
-            refuse(err)
+            if (refuse(err)) {
+              done(false)
+              return "reported"
+            }
             const verification =
               err instanceof ApiError && err.code === "dns_upstream_unreachable"
                 ? refusedVerification(err.body)
@@ -373,8 +397,10 @@ export function ResolverSettings({
         saving={planning}
         invalid={invalid}
         canEdit={canEdit}
+        held={!canEdit ? "The resolver is read-only" : undefined}
         onDiscard={() => {
           discard()
+          setVerificationNames("")
           setPlanError(undefined)
         }}
         applies="immediately"

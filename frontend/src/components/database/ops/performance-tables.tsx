@@ -112,7 +112,7 @@ export function TablesView() {
   const stats = usePoll((signal) => readTableStats(id, signal), 60_000, [id], {
     key: tableStatsKey(id),
   })
-  const maintenance = useMaintenance(stats.refresh)
+  const maintenance = useMaintenance(stats)
   // Keep this tab's search and the preferred order on return from a table.
   const [filter, setFilter] = useSessionState(tablesFilterKey(id), "")
   const [order, setOrder] = useViewState<{ by: string; descending: boolean }>(tablesOrderKey(id), {

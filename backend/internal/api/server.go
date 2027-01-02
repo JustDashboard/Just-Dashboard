@@ -569,6 +569,7 @@ func (s *Server) ShutdownContext(ctx context.Context) {
 }
 
 func (s *Server) shutdown(budget context.Context) {
+	fleetDone := s.dbConns.fleet.stop()
 	if s.stopBackground != nil {
 		s.stopBackground()
 	}
@@ -621,6 +622,14 @@ func (s *Server) shutdown(budget context.Context) {
 	s.modules.vms.Close()
 	s.modules.vmCloud.Close()
 	s.modules.term.Shutdown()
+	select {
+	case <-fleetDone:
+	case <-budget.Done():
+		// Both channels can be ready after the other modules have stopped.
+		if n := s.dbConns.fleet.pending(); n > 0 && s.Log != nil {
+			s.Log.Warn("database fleet probes did not finish before shutdown", "remaining", n)
+		}
+	}
 	s.modules.dbs.Shutdown()
 	flowCtx, flowCancel := context.WithTimeout(budget, 10*time.Second)
 	if err := s.modules.flowAccounting.Shutdown(flowCtx); err != nil && s.Log != nil {

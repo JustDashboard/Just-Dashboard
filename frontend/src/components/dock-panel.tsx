@@ -162,7 +162,7 @@ function DockFrame({
   children: React.ReactNode
 }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
-  const { docks, occupied, hasFloatingBar } = useBottomStack()
+  const { docks, occupied, nav, hasFloatingBar } = useBottomStack()
   const host = useSyncExternalStore(watchSessionHost, readSessionHost, () => null)
   const short = useShortTouch()
   const narrow = useBelow("xl")
@@ -188,6 +188,7 @@ function DockFrame({
           <aside
             aria-label={label}
             data-slot={slot}
+            data-glass={nav ? "solid" : undefined}
             className="@container/dock flex flex-col gap-1"
           >
             {children}
@@ -204,6 +205,7 @@ function DockFrame({
       ref={setElement}
       aria-label={label}
       data-slot={slot}
+      data-glass={nav ? "solid" : undefined}
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 12 }}

@@ -81,8 +81,10 @@ Startup marks interrupted archive runs failed, checks [container pauses recorded
 Backups](../backend/git-backups-users.md#backups) and reconciles owned restore-check containers
 before scheduling new backups. The supervised backup container recovery task retries outstanding
 resumes every minute and skips live runs. Interrupted restore checks are cleaned and recorded as failed, never promoted
-to recovery proof. Managed database network reconciliation follows retained environment bindings every
-five seconds and stops before deployment engine shutdown.
+to recovery proof. The [database network reconciler](../deployments/database-networks.md#runtime-ownership-and-replacement)
+checks every five seconds whether retained bindings need inspection and stops before deployment
+engine shutdown. After twenty quiet seconds the next tick inspects them again, since a stopped
+container can join a network without a Docker event.
 Saved network diagnostics settle predecessor runs as interrupted at startup and never replay their
 probes. A recording failure leaves the service unavailable until a bounded pending write can be
 retained; it does not relaunch the probe. Shutdown cancels and drains active diagnostic jobs through
@@ -124,7 +126,10 @@ response held open on purpose (an assistant's answer, an export) or a hijacked s
 engine's 30-second grace, then the removal of the networked builders a build left waiting
 (`RemoveWaitingNetworkedBuilders`, 10 seconds; [database networks](../deployments/database-networks.md#builds-that-read-their-database)),
 and the three 10-second waits (socket history, captures, diagnostics) keep their own limits and are cut
-short by the budget. It ends by waiting for the goroutines `Start` launched itself
+short by the budget. At the start of module shutdown the server refuses new database fleet probes
+and cancels those it admitted, including retries that outlive their requests. Before closing the SQL
+pools it waits for those probes to finish or for the budget to run out.
+It ends by waiting for the goroutines `Start` launched itself
 (`Server.background`: the store's health, block expiry, the Remote Desktop and database upgrade
 recoveries), and `main` waits for the session janitor, so nothing is still writing when the store closes.
 `Shutdown` runs once; the deferred call after a signal's is a no-op. Before this the HTTP drain alone
@@ -306,6 +311,48 @@ so a trusted host fingerprint matters even when the guest's name is familiar.
   `exec.ErrWaitDelay` when the command itself succeeded. Killing one command does not kill what it
   started; a caller that must stop a whole tree uses `RunGroup`, which clears the delay and signals the
   process group.
+- **Reads that share a run** (`reads.go`). `CombinedOnHost` and `Read{…}.Run` are how a reader asks the
+  server's own tools a question. A page asks many of its questions at once and they need the same
+  commands (`ufw status`, `ip route`, `systemctl show`, `nginx -V`). Readers join a running command even
+  if it takes longer than three seconds. Its own deadline is thirty seconds so a departing caller
+  cannot cancel another reader's work. A cancelled caller starts nothing. A completed answer expires
+  three seconds after the command **started**, so a slower command leaves no cached answer. Readers
+  can join a command that prints private keys (`wg show … dump`) only while it runs. `printsKeys`
+  prevents the cache from keeping its output. In `internal/api`, `shareHostReads` marks GET and HEAD
+  requests without an Upgrade header with `WithSharedReads` and strips the mark from other requests.
+  Changes, loops and jobs run their own commands. `sharedRead` lists the commands eligible for
+  sharing. Measurements (`ss -i`, `ip -s`, `iptables -v`, the inline counters in
+  `nft list table inet jd_gateway`) run afresh. Methods other than GET and HEAD clear shared answers
+  before the handler, before the answer and after it. Commands outside a read that may change state
+  also clear the cache. Jobs call `ForgetReads` before reporting completion (`jobs`, `hublink`), as do
+  commands of the account or hub link, firewall changes and network rollbacks
+  (`netsec.firewallChanged`, `netx.runOnHostStdin`). When `netsec.ensurePrivsep` creates the directory
+  sshd needs, it clears the failed `sshd -T` answer before retrying. Test servers clear the cache too,
+  since their stand-in tools change with `PATH`. Only the tool's output is shared. Each request still
+  passes its own capability check and is answered by its own handler.
+- **A reader that keeps what it worked out from a command for longer than those three seconds runs that
+  command with `WithoutSharedReads(ctx)`**, and so does one asked for anew (`?fresh=1`). A shared run may
+  have begun before the state, the moment or the change the answer is filed under, and the reader would go
+  on believing it for as long as it keeps it: a firewall listing filed under a state it predates named the
+  wrong rule by its number for five minutes. Note the time and the state before the command, not after it,
+  and where the dashboard itself can change the thing, count the changes and keep nothing a change overtook.
+  ufw's listings (`netsec/ufw_listing.go`), its application profiles, nginx's build and modules and the DNS
+  summary are read this way. One that must keep nothing where a change asks looks at `SharesReads(ctx)`.
+- **Independent reads can start together** (`Ahead`). `hostexec.Ahead(ctx, questions…)` starts up to
+  eight speculative commands across all requests. When those slots are busy it leaves the remaining
+  commands to run on demand. Clearing the cache releases a slot only when its command ends. WireGuard
+  overlaps the two systemd checks for just the current interface. A command that depends on a previous
+  answer waits for it, including `resolvectl status` after a fresh check for an active service.
+  `Ahead` skips unmarked requests, unavailable host tools and commands outside `sharedRead`.
+  `netx/ahead.go` and `aheadOfSSHD` are where to add independent questions.
+- **An answer kept while the host's files are unchanged looks at them with `Mark` and `Marks`**
+  (`marks.go`, under `HostRoot()`): ufw's listings, apt's, the unit files' states and the accounts with a
+  personal crontab. Opened by `HostPath`, a link that starts at the root (`/var/spool/cron -> /data/cron`)
+  is resolved in this container and reads as a file that is not there, unchanged for ever. These resolve
+  it as the host does, and what cannot be looked at, on a kernel without `openat2` for one, is an error:
+  the reader then knows nothing and asks the tool itself.
+- `ExistsOnHost` and `Available` look on the host through `/proc/1/root` with `openat2`, without starting
+  a process.
 - `AsOwner(cmd)` drops to the UID/GID owning `cmd.Dir`, so a `git pull` does not leave root-owned files.
 - `CommandOnHostAsUser` enters the host namespace before using `setpriv` to select the trusted account's
   UID/GID and groups, clear capabilities and set no-new-privileges. PM2 uses this path with a minimal
@@ -609,12 +656,31 @@ power cut may take; the third cannot write at all:
 | Handle | Connections | Opened with | Carries |
 | --- | --- | --- | --- |
 | `Store.DB` | 4 | `synchronous=FULL`, `_txlock=immediate` | everything, unless it is named in the next rows |
-| `Store.Bulk()` | 1 | `synchronous=NORMAL`, `_txlock=immediate` | metric samples and their pruning (`metrics.Recorder`), the lines a deployment step prints (`OrchestrationStore.AppendLogs`) |
-| `Store.Reader()` | 4 | `query_only`, no `_txlock` | the reads that take long or that a page polls: metric history and its events, forecasts and sizing (`metrics.Recorder`), the deployments read model, run lists, insights and transcripts (`OrchestrationStore.reader()`), a page of the audit trail (`audit.Logger.List`) |
+| `Store.Bulk()` | 1 | `synchronous=NORMAL`, `_txlock=immediate` | metric samples and their pruning (`metrics.Recorder`, the network devices' `netx.Sampler`), the databases' own (`recordDatabaseMetric`), the lines a deployment step prints (`OrchestrationStore.AppendLogs`), when a session or a key was last used (`Store.Soon`) |
+| `Store.Reader()` | 4 | `query_only`, no `_txlock` | the reads that take long or that a page polls: metric history and its events, forecasts and sizing (`metrics.Recorder`), the devices' and the containers' traffic (`netx`), the deployments read model, run lists, insights and transcripts (`OrchestrationStore.reader()`), a page of the audit trail (`audit.Logger.List`) |
 
 All three wait five seconds on a busy database. `DB` is kept at four connections so SQLite's one
 writer does not queue behind itself; that number was chosen for the writer, and it used to be all the
-readers had too.
+readers had too. Every handle keeps the connections it has opened (`keepConnections`): `database/sql`
+otherwise keeps two idle and closes the rest, and a connection here begins by running its pragmas and
+reading a schema of several hundred tables, thirty milliseconds on a loaded server against a third of
+one for the query it was opened for, which each page's burst of requests paid again.
+
+**What runs before every request is one kept statement.** SQLite is Go here, and parsing and planning
+a statement costs several times what running it does. `Store.PreparedRow` keeps a constant query
+parsed on each connection; the session behind a request, an API key and `Setting` are read through it.
+`resolveSession` reads the session and its account together, and every read of an account that is not a
+sign-in takes its columns from the covering index `idx_users_request`: the profile picture, up to half a
+megabyte, is stored in the row before the columns added after it, so reading those from the table walked
+the picture's pages on every request. The index is written when an account signs in or is changed.
+Nothing is remembered between requests, so a disabled account, a changed role and an ended session are
+seen by the very next one.
+
+**A request does not wait to note its own use.** `sessions.last_seen_at` and `api_tokens.last_used_at`
+are written by `Store.Soon`, at most every thirty seconds, one write for the burst of requests a page
+opens with, after the answer rather than before it. It was a synced commit that each of those requests
+made and waited for. One lost leaves a session looking idle for longer than it was, which only ends it
+sooner.
 
 **Long reads have a pool of their own.** A week of host history takes about half a second to fold, a
 Metrics page asks for several such reads at once, and Deployments polls its fleet. On `DB` two such
@@ -647,7 +713,7 @@ under `NORMAL` since the log was last synced can be missing. That is the last se
 seconds.
 
 - **Kept durable (`DB`, the default):** every write the dashboard has acknowledged and somebody would
-  act on — audit entries, accounts, passwords, second factors, sessions and their revocation, API keys,
+  act on — audit entries, accounts, passwords, second factors, sessions and their revocation (not when one was last seen), API keys,
   hub grants, settings, sealed secrets, a deployment's runs, steps, releases and leases, backups,
   schedules, proxy and network records. A revoked key that works again after the power returns, or an
   audit trail missing the last thing that was done to the host, is not a trade for speed. Anything

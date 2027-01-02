@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { pollLoop, type PollHandle } from "@/hooks/poll-loop"
-import { afterFailure, inHand, noteMark, type Reading } from "@/hooks/poll-reading"
+import { afterFailure, inHand, noteMark, stillCurrent, type Reading } from "@/hooks/poll-reading"
 import {
   NO_SHARED_ANSWER,
   sharedPoll,
   type SharedReader,
   type SharedSnapshot,
 } from "@/hooks/poll-share"
+import { useReadSession } from "@/hooks/use-auth"
 import { answers } from "@/lib/answers"
-import { writes } from "@/lib/in-turn"
+import { turnInputs, writes } from "@/lib/in-turn"
 import {
   addressesOf,
   nameOf,
@@ -101,6 +102,8 @@ type PollOptions<T> = {
    * a key a poll is its own, as it always was.
    */
   key?: string
+  /** Keep an already open form mounted while a write invalidates a shared answer. */
+  retainOnChange?: boolean
   /**
    * False for a read that fills a form in or that something is decided by: its
    * first draw then waits for the server instead of showing what was read the
@@ -121,13 +124,21 @@ export function usePoll<T>(
   fetcher: (signal: AbortSignal) => Promise<T>,
   intervalMs = 5000,
   deps: unknown[] = [],
-  { enabled = true, seed, steady = false, key, remember = true }: PollOptions<T> = {},
+  {
+    enabled = true,
+    seed,
+    steady = false,
+    key,
+    remember = true,
+    retainOnChange,
+  }: PollOptions<T> = {},
 ): PollState<T> {
+  const session = useReadSession()
   // A different resource must never borrow the previous resource's rows or
   // permissions while it loads. Refreshes of the same resource retain data.
   // Callers supply a fixed-length list of resource identity dependencies.
   // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo -- deps is the caller's fixed-length identity list
-  const resource = useMemo(() => ({ step: nextStep() }), deps)
+  const resource = useMemo(() => ({ step: nextStep() }), [session, ...deps])
   // The one it was mounted with. An identity that changes under a component is a
   // reason to ask again (a counter bumped by an event is spelled that way too), so
   // it is never served by a request from before the change. Nor is a read that may
@@ -173,33 +184,44 @@ export function usePoll<T>(
   // A keyed poll is a reader of the one shared with every component that
   // gave the same key; the loop below is then not run at all.
   const shared = useMemo(() => (key === undefined ? undefined : sharedPoll(key)), [key])
+  const reader = useMemo<SharedReader>(
+    () => ({
+      interval: () => intervalRef.current,
+      fetch: (signal) => fetcherRef.current(signal),
+      steady: () => steadyRef.current,
+      remembers: () => rememberedRef.current.at !== undefined,
+      drawing: (answer) => sharedReading(answer, rememberedRef.current),
+      retainOnChange,
+    }),
+    [retainOnChange],
+  )
+  const readShared = useCallback(
+    () => shared?.read(enabled ? reader : undefined) ?? NO_SHARED_ANSWER,
+    [shared, enabled, reader],
+  )
   const answer = useSyncExternalStore(
     shared ? shared.subscribe : noSubscription,
-    shared ? shared.read : noSharedAnswer,
+    readShared,
     noSharedAnswer,
   )
-  const reader = useRef<SharedReader>({
-    interval: () => intervalRef.current,
-    fetch: (signal) => fetcherRef.current(signal),
-    steady: () => steadyRef.current,
-    remembers: () => rememberedRef.current.at !== undefined,
-  })
   useEffect(() => {
-    if (!shared || !enabled) return
-    return shared.join(reader.current)
-  }, [shared, enabled])
+    if (!shared || !enabled || session.aborted) return
+    return shared.join(reader)
+  }, [shared, enabled, session, reader])
 
   const refresh = useCallback(() => {
+    if (session.aborted) return
     if (shared) shared.refresh()
     else setTick({ step: nextStep() })
-  }, [shared])
+  }, [shared, session])
 
   useEffect(() => {
-    if (!enabled || shared) return
+    if (!enabled || shared || session.aborted) return
     let cancelled = false
     const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, session])
     const asked = Math.max(tick.step, resource === first ? 0 : resource.step)
-    const reader = readerSignal(controller.signal, { since: asked || undefined, size: 0 })
+    const reader = readerSignal(signal, { since: asked || undefined, size: 0 })
     let making: Asked | null | undefined
     const settle = (next: Result<T>) => {
       latest.current = next
@@ -216,25 +238,26 @@ export function usePoll<T>(
         newRound(reader)
         const order = nextStep()
         try {
-          const next = await fetcherRef.current(controller.signal)
-          if (cancelled) return
+          const next = await fetcherRef.current(signal)
+          if (cancelled || signal.aborted) return
+          if (!stillCurrent(reader)) return { failed: new Error("The reading changed"), owed: true }
           // The next round is the cadence's own and is owed a new answer.
           reader.since ??= nextStep()
           if (making === undefined) making = nameOf(fetcherRef.current, identity.current) ?? null
-          if (making) rememberMade(making, next, reader, mark)
+          if (making && stillCurrent(reader)) rememberMade(making, next, reader, mark)
           noteMark(next, mark)
           const last = latest.current
           const lastSuccess = reader.at ?? Date.now()
           // The same answer again is nothing to draw, unless somebody draws when it came. After a
           // change it is: a form that was saved waits for a read from after that, whatever it says.
           const again = last?.resource === resource && last.data === next && last.mark === mark
-          if (again && !last.error && !dated.current)
-            Object.assign(last, { lastSuccess, asked: order, mark })
-          else settle({ resource, data: next, lastSuccess, asked: order, mark, answered: true })
+          const reading = { lastSuccess, asked: order, mark, receipts: reader.receipts }
+          if (again && !last.error && !dated.current) Object.assign(last, reading)
+          else settle({ resource, data: next, ...reading, answered: true })
         } catch (err) {
-          if (cancelled || controller.signal.aborted) return
+          if (cancelled || signal.aborted) return
           if (err instanceof DOMException && err.name === "AbortError") return
-          const next = afterFailure(known(), err)
+          const next = afterFailure(known(), err, order)
           settle({ resource, ...next })
           return { failed: err, owed: !next.answered }
         }
@@ -244,14 +267,16 @@ export function usePoll<T>(
       { steady: () => steadyRef.current },
     )
     loop.current = stop
+    session.addEventListener("abort", stop, { once: true })
 
     return () => {
       cancelled = true
+      session.removeEventListener("abort", stop)
       controller.abort()
       stop()
       loop.current = undefined
     }
-  }, [tick, enabled, resource, shared, first])
+  }, [tick, enabled, resource, shared, first, session])
 
   useEffect(() => {
     loop.current?.retime()
@@ -260,32 +285,28 @@ export function usePoll<T>(
 
   // A disabled poll is not loading: nothing is in flight, and reporting
   // otherwise would leave a caller showing a skeleton forever.
-  const known: Reading<T> = shared
-    ? // The kept answer of a key nobody was reading is drawn like a remembered
-      // one: there at once, and loading until this arrival's read has landed.
-      sharedReading<T>(answer, remembered)
-    : result?.resource === resource
-      ? result
-      : fromMemory(remembered)
+  const known: Reading<T> = session.aborted
+    ? (NO_SHARED_ANSWER as Reading<T>)
+    : shared
+      ? // The kept answer of a key nobody was reading is drawn like a remembered
+        // one: there at once, and loading until this arrival's read has landed.
+        sharedReading<T>(answer, remembered)
+      : result?.resource === resource
+        ? result
+        : fromMemory(remembered)
   const standing = useRef(known)
   useEffect(() => {
     standing.current = known
   })
-  const fresh = useCallback((wanted: "write" | "editor" = "write") => {
-    const read = async () => {
-      if (inHand(standing.current, IN_HAND_MS[wanted], Date.now(), answers.mark()))
-        return standing.current.data as T
-      const { signal } = new AbortController()
-      readerSignal(signal, { size: 0 })
-      return fetcherRef.current(signal)
-    }
-    const asked = addressesOf(fetcherRef.current)
-    return wanted === "write" ? writes.inTurn(asked, read) : writes.afterWrites(asked, read)
-  }, [])
+  const fresh = useCallback(
+    (wanted: "write" | "editor" = "write") =>
+      freshReading(fetcherRef.current, standing.current, session, wanted),
+    [session],
+  )
   // Of the result itself, which a round that changed nothing has only dated anew.
   const dateOf = () => {
     dated.current = true
-    return !shared && result?.resource === resource ? result : known
+    return !session.aborted && !shared && result?.resource === resource ? result : known
   }
   const loading = enabled && !known.answered
   useAwaited(
@@ -295,7 +316,11 @@ export function usePoll<T>(
     !enabled,
   )
   return {
-    data: known.answered || known.lastSuccess !== undefined ? known.data : seed,
+    data: session.aborted
+      ? undefined
+      : known.answered || known.lastSuccess !== undefined
+        ? known.data
+        : seed,
     error: known.error,
     get lastSuccess() {
       return dateOf().lastSuccess
@@ -309,19 +334,43 @@ export function usePoll<T>(
   }
 }
 
+/** Take the turn for this resource and session, even if a different one is mounted while it waits. */
+export function freshReading<T>(
+  fetcher: (signal: AbortSignal) => Promise<T>,
+  known: Reading<T>,
+  session: AbortSignal,
+  wanted: "write" | "editor",
+): Promise<T> {
+  if (session.aborted) return Promise.reject(session.reason)
+  const read = async (signal: AbortSignal) => {
+    const receipts = turnInputs(signal)
+    if (inHand(known, IN_HAND_MS[wanted], Date.now(), answers.mark())) {
+      if (known.receipts) receipts?.push(...known.receipts)
+      return known.data as T
+    }
+    // Neither a remembered answer nor an older request that is still in flight is the new read.
+    readerSignal(signal, { since: nextStep(), size: 0, receipts })
+    return fetcher(signal)
+  }
+  const asked = addressesOf(fetcher)
+  const guard = { session, mark: answers.mark }
+  return wanted === "write"
+    ? writes.inTurn(asked, read, guard)
+    : writes.afterWrites(asked, read, guard)
+}
+
 /** What one resource has said, or failed to say. */
 type Result<T> = Reading<T> & { resource: object }
 
-const fromMemory = <T>({ data, at }: Recollection<T>): Reading<T> => ({
-  data,
-  lastSuccess: at,
-  answered: false,
-})
+const fromMemory = <T>(memory: Recollection<T>): Reading<T> =>
+  stillCurrent(memory)
+    ? { data: memory.data, lastSuccess: memory.at, receipts: memory.receipts, answered: false }
+    : { answered: false }
 
 /** A key with no answer yet, and a reader that remembers one. */
 export function sharedReading<T>(answer: SharedSnapshot, remembered: Recollection<T>): Reading<T> {
   const own = answer as Reading<T>
   if (own.lastSuccess !== undefined || remembered.at === undefined) return own
   const before = fromMemory(remembered)
-  return own.error ? afterFailure(before, own.error) : before
+  return own.error ? afterFailure(before, own.error, own.asked) : before
 }

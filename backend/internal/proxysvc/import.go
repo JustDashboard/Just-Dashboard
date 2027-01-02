@@ -102,6 +102,10 @@ func ImportCertificate(name, certPEM, keyPEM string, replace bool) (*ImportResul
 	if isCaddyEvidence(name) {
 		return nil, fmt.Errorf("%s has the shape of Caddy's release copies, which are kept out of this list — choose another name", name)
 	}
+	// A replacement and a checked deletion must not interleave their file
+	// operations. Local issuance, renewal and CSR completion already use this lock.
+	privateMu.Lock()
+	defer privateMu.Unlock()
 	return importCertificate(name, certPEM, keyPEM, importOptions{replace: replace, keepPrevious: true})
 }
 
@@ -213,12 +217,22 @@ func importCertificate(name, certPEM, keyPEM string, opts importOptions) (*Impor
 // delete unless force. Caddy's release copies share the directory and are
 // pruned from their own list, which checks the releases that name them.
 func (s *Service) DeleteImportedCertificate(name string, force bool) error {
+	return s.DeleteReviewedImport(name, force, nil)
+}
+
+// DeleteReviewedImport checks the confirmed pair and its users under the
+// same locks as site changes and replacement of the pair.
+func (s *Service) DeleteReviewedImport(name string, force bool, review *CertificateReview) error {
 	if !importNameRe.MatchString(name) {
 		return fmt.Errorf("invalid certificate name")
 	}
 	if isCaddyEvidence(name) {
 		return fmt.Errorf("%s is a Caddy release copy: remove it from the release copies no route names", name)
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	privateMu.Lock()
+	defer privateMu.Unlock()
 	dir := filepath.Join(importedDir, name)
 	info, err := os.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -233,6 +247,9 @@ func (s *Service) DeleteImportedCertificate(name string, force bool) error {
 	}
 	if sites := s.enabledCertSites().within(dir); len(sites) > 0 && !force {
 		return &CertificateInUseError{Name: name, Sites: sites}
+	}
+	if err := s.checkCertificateFile(filepath.Join(dir, "fullchain.pem"), review); err != nil {
+		return err
 	}
 	return os.RemoveAll(dir)
 }

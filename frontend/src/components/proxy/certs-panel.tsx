@@ -229,11 +229,10 @@ export function CertificatesPage() {
             )}
             {admin && certs.data && (
               <UnusedCleanup
-                certs={certs.data}
+                inventory={certs}
                 certbotBusy={work.certbotBusy}
                 certbotGone={certbotGone}
                 onJob={work.attach}
-                onDeleted={certs.refresh}
               />
             )}
             {admin && (
@@ -639,8 +638,8 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
                 ? undefined
                 : (domains) => work.issue?.({ domains, staging: false })
             }
-            onRevoke={(name) => work.revoke(name)}
-            onDelete={(name) => work.remove("certbot", name)}
+            onRevoke={work.revoke}
+            onDelete={work.remove}
             onShowLog={onShowLog}
           />
         </Section>

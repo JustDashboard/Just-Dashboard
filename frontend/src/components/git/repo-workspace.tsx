@@ -40,14 +40,22 @@ import { usePanelSize } from "@/lib/panel-size"
 import { usePoll } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { useGitHubAccount } from "@/hooks/use-github"
-import { useAuth } from "@/hooks/use-auth"
+import { useAuth, useReadSession } from "@/hooks/use-auth"
 import { workspaceTab } from "@/hooks/use-query-selection"
 import { useConfirm } from "@/components/confirm-dialog"
 import { FileTree } from "@/components/files/file-tree"
 import { SourceBranch, SourceCommit, SourceFork } from "@/components/git/glyphs"
 import { branchLabel, CommitAuthors } from "@/components/git/marks"
 import { AheadBehind } from "@/components/git/ahead-behind"
-import { ChangesPanel } from "@/components/git/changes-panel"
+import { ChangesPanel, Checkout } from "@/components/git/changes-panel"
+import {
+  changesTarget,
+  checkChanges,
+  currentCheckout,
+  operationTarget,
+  standalonePushTarget,
+} from "@/components/git/change-target"
+import { applyStash } from "@/components/git/stash-place"
 import { HistoryPanel } from "@/components/git/history-panel"
 import { BranchesPanel } from "@/components/git/branches-panel"
 import { usePreview } from "@/components/git/use-preview"
@@ -57,12 +65,8 @@ import { RepoMark } from "@/components/git/languages"
 import { useCheckoutRemoval } from "@/components/git/remove-checkout"
 import { IdentityDialog } from "@/components/git/identity-dialog"
 import { guardGitDrafts } from "@/components/git/draft-guard"
-import {
-  PreviewPanel,
-  type GitPreview,
-  type GitFileDraft,
-  type PreviewContext,
-} from "@/components/git/preview-panel"
+import { updateFileDraft, type GitFileDraft } from "@/components/git/file-drafts"
+import { PreviewPanel, type GitPreview, type PreviewContext } from "@/components/git/preview-panel"
 import { RemotesDialog } from "@/components/git/remotes-dialog"
 import { WorktreesDialog } from "@/components/git/worktrees-dialog"
 import { PullBlockedDialog, pullBlocked } from "@/components/git/pull-blocked"
@@ -161,6 +165,7 @@ export function RepoWorkspace({
   onRepoRemoved: () => void
 }) {
   const { can } = useAuth()
+  const session = useReadSession()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const search = useSearchParams()
@@ -198,8 +203,6 @@ export function RepoWorkspace({
   const [identityOpen, setIdentityOpen] = useState(false)
   const [worktreesOpen, setWorktreesOpen] = useState(false)
 
-  const forge = forgeRepository(repo.remote)
-  const forgeMark = forge ? (hostProduct(forge.host) ?? "git") : undefined
   const removal = useCheckoutRemoval(onRepoRemoved)
   const canControl = can("service.control")
   const canDestruct = can("destructive")
@@ -221,6 +224,9 @@ export function RepoWorkspace({
     { enabled: (status.data?.stashes ?? 0) > 0 },
   )
   const head = status.data?.repo ?? repo
+  const current = currentCheckout(repo.path, status)
+  const forge = forgeRepository(head.remote)
+  const forgeMark = forge ? (hostProduct(forge.host) ?? "git") : undefined
   const changeCount = status.data?.files.length ?? 0
 
   // One poll for the whole workspace: the header chip, the identity the commit
@@ -279,19 +285,15 @@ export function RepoWorkspace({
 
   const ctx: PreviewContext = {
     fileDrafts,
-    onFileDraft: (path, draft) =>
-      setFileDrafts((previous) => {
-        const next = { ...previous }
-        if (draft) next[path] = draft
-        else delete next[path]
-        return next
-      }),
+    onFileDraft: (path, update) =>
+      setFileDrafts((previous) => updateFileDraft(previous, path, update)),
     canAdmin: can("system.admin"),
     repoPath: repo.path,
     branch: branch || "HEAD",
     canWrite,
     canControl,
     canDestruct,
+    status,
     busy,
     run,
     confirm,
@@ -305,6 +307,7 @@ export function RepoWorkspace({
   }
 
   const stashCount = status.data?.stashes ?? 0
+  const latest = stashes.data?.find((stash) => stash.index === 0)
   const clean = Boolean(status.data?.clean)
   // The menu reads in groups — the working tree, the remote, the repository
   // itself, what else it is wired to — with the one act that cannot be taken
@@ -317,22 +320,26 @@ export function RepoWorkspace({
         label: "Stash changes",
         icon: Archive,
         group: "Working tree",
-        disabled: clean || !!busy,
+        disabled: clean || !!busy || !current,
         run: () =>
-          void run("Stashed", () => post<GitResult>("/git/stash", {}, { query: q })).catch(
-            () => undefined,
-          ),
+          void run("Stashed", async () => {
+            const query = await checkChanges(repo.path, status, session, changesTarget)
+            return post<GitResult>("/git/stash", {}, { query })
+          }).catch(() => undefined),
       },
       {
         key: "pop",
         label: "Pop the latest stash",
         icon: CornerUpLeft,
         group: "Working tree",
-        disabled: stashCount === 0 || !!busy,
-        run: () =>
+        disabled:
+          !current || stashCount === 0 || stashes.loading || !!stashes.error || !latest || !!busy,
+        run: () => {
+          if (!latest) return
           void run("Stash popped", () =>
-            post<GitResult>("/git/stash/pop", undefined, { query: q }),
-          ).catch(() => undefined),
+            applyStash(repo.path, status, session, latest, "latest"),
+          ).catch(stashes.refresh)
+        },
       },
       {
         key: "tags",
@@ -495,70 +502,12 @@ export function RepoWorkspace({
           {/* In from the sheet's edges, on its ground above the surface: a
               framed notice laid against the sheet's edge is a frame in a
               frame. */}
-          {operation && (
-            <Notice tone="warning" title={`A ${operation} is in progress`} className="m-3 shrink-0">
-              {operation === "bisect"
-                ? "Finish the bisect in the terminal with git bisect reset."
-                : "Resolve each conflicted file in Changes, then continue when the result is ready."}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button size="xs" variant="outline" onClick={() => pick("changes")}>
-                  Show changes
-                </Button>
-                {operation !== "bisect" && canControl && (
-                  <Button
-                    size="xs"
-                    variant={next === "continue" ? "default" : "outline"}
-                    disabled={
-                      !!busy ||
-                      (status.data?.files.some((file) => file.label === "conflicted") ?? true)
-                    }
-                    onClick={() =>
-                      void run("Operation continued", () =>
-                        post<GitResult>("/git/operation/continue", {}, { query: q }),
-                      ).catch(() => undefined)
-                    }
-                  >
-                    Continue {operation}
-                  </Button>
-                )}
-                {operation !== "bisect" && canDestruct && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    disabled={!!busy}
-                    onClick={() =>
-                      confirm({
-                        title: `Abort ${operation}`,
-                        confirmLabel: "Abort operation",
-                        description:
-                          "Return to the state before the operation started. Uncommitted conflict resolutions made since it started are discarded.",
-                        action: async (phrase) => {
-                          await run("Operation aborted", () =>
-                            post<GitResult>(
-                              "/git/operation/abort",
-                              {},
-                              { query: q, confirm: phrase },
-                            ),
-                          )
-                          setPreview(null)
-                        },
-                      })
-                    }
-                  >
-                    Abort
-                  </Button>
-                )}
-                {can("terminal") && (
-                  <TextLink
-                    href={`/terminal?cwd=${encodeURIComponent(repo.path)}`}
-                    className="text-foreground"
-                  >
-                    Open a shell here
-                  </TextLink>
-                )}
-              </div>
-            </Notice>
-          )}
+          <OperationNotice
+            ctx={ctx}
+            primary={next === "continue"}
+            showChanges={() => pick("changes")}
+            onAbort={() => setPreview(null)}
+          />
 
           {/* One surface: the workbench's bar, then the three columns, parted by
           the hairline each pane is dragged by. */}
@@ -786,12 +735,18 @@ export function RepoWorkspace({
                               size="sm"
                               variant={next === "push" ? "default" : "ghost"}
                               className={SYNC_BUTTON}
-                              disabled={!!busy}
+                              disabled={!!busy || !current}
                               pending={busy === "Pushed"}
                               onClick={() =>
-                                void run("Pushed", () =>
-                                  post<GitResult>("/git/push", undefined, { query: q }),
-                                ).catch(() => undefined)
+                                void run("Pushed", async () => {
+                                  const query = await checkChanges(
+                                    repo.path,
+                                    status,
+                                    session,
+                                    standalonePushTarget,
+                                  )
+                                  return post<GitResult>("/git/push", undefined, { query })
+                                }).catch(() => undefined)
                               }
                             >
                               <ChevronDoubleUp className="size-4" />
@@ -946,7 +901,6 @@ export function RepoWorkspace({
                     canDestruct={canDestruct}
                     commitNext={next === "commit"}
                     run={run}
-                    confirm={confirm}
                     onSelect={setPreview}
                     active={activeKey}
                     onChanged={onChanged}
@@ -1110,6 +1064,105 @@ export function RepoWorkspace({
         </Page>
       </CommitAuthors.Provider>
     </Workspace>
+  )
+}
+
+/** Keep an open question mounted even if the operation ends in a terminal. */
+function OperationNotice({
+  ctx,
+  primary,
+  showChanges,
+  onAbort,
+}: {
+  ctx: PreviewContext
+  primary: boolean
+  showChanges: () => void
+  onAbort: () => void
+}) {
+  const { status, repoPath, busy, run } = ctx
+  const { can } = useAuth()
+  const session = useReadSession()
+  const { confirm, dialog } = useConfirm(status, status)
+  const operation = status.data?.operation
+  const abort = () =>
+    confirm((now) => {
+      const reading = now.data?.repo.path === repoPath ? now.data : undefined
+      const comesTo = reading && operationTarget(reading)
+      return {
+        title: comesTo ? `Abort ${reading?.operation}` : "Abort operation",
+        confirmLabel: "Abort operation",
+        comesTo,
+        held: !comesTo || !currentCheckout(repoPath, now),
+        description: comesTo ? (
+          <div className="space-y-2">
+            <Checkout status={reading} />
+            <p>
+              Return to the state before the {reading?.operation} started. Uncommitted conflict
+              resolutions made since it started are discarded.
+            </p>
+          </div>
+        ) : (
+          "There is no operation to abort here."
+        ),
+        action: async (phrase) => {
+          const query = await checkChanges(repoPath, now, session, operationTarget)
+          try {
+            await post("/git/operation/abort", {}, { query, confirm: phrase })
+            onAbort()
+          } finally {
+            ctx.onChanged()
+          }
+        },
+      }
+    })
+  return (
+    <>
+      {operation && (
+        <Notice tone="warning" title={`A ${operation} is in progress`} className="m-3 shrink-0">
+          {operation === "bisect"
+            ? "Finish the bisect in the terminal with git bisect reset."
+            : "Resolve each conflicted file in Changes, then continue when the result is ready."}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button size="xs" variant="outline" onClick={showChanges}>
+              Show changes
+            </Button>
+            {operation !== "bisect" && ctx.canControl && (
+              <Button
+                size="xs"
+                variant={primary ? "default" : "outline"}
+                disabled={
+                  !!busy ||
+                  !currentCheckout(repoPath, status) ||
+                  status.data?.files.some((file) => file.label === "conflicted")
+                }
+                onClick={() =>
+                  void run("Operation continued", async () => {
+                    const query = await checkChanges(repoPath, status, session, operationTarget)
+                    return post<GitResult>("/git/operation/continue", {}, { query })
+                  }).catch(() => undefined)
+                }
+              >
+                Continue {operation}
+              </Button>
+            )}
+            {operation !== "bisect" && ctx.canDestruct && (
+              <Button size="xs" variant="ghost" disabled={!!busy} onClick={abort}>
+                Abort
+              </Button>
+            )}
+            {can("terminal") && (
+              <TextLink
+                href={`/terminal?cwd=${encodeURIComponent(repoPath)}`}
+                className="text-foreground"
+              >
+                Open a shell here
+              </TextLink>
+            )}
+          </div>
+        </Notice>
+      )}
+      {dialog}
+    </>
   )
 }
 

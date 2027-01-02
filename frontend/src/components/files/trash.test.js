@@ -8,6 +8,7 @@ import {
   keepSentence,
   keptFor,
   keptShort,
+  trashIdentity,
   trashSentence,
 } from "./trash"
 import {
@@ -23,6 +24,18 @@ import {
 const NOW = Date.parse("2026-11-20T12:00:00Z")
 const DAY = 24 * 60 * 60 * 1000
 const at = (ms) => new Date(NOW - ms).toISOString()
+
+test("Empty Trash follows item ids across ordering, size updates and same-name replacements", () => {
+  const first = { id: "a1", name: "notes", size: 12 }
+  const second = { id: "b2", name: "notes", size: 12 }
+  const items = [first, second]
+  const reviewed = trashIdentity(items)
+  expect(trashIdentity([{ ...second, size: 24 }, first])).toBe(reviewed)
+  expect(trashIdentity([first, { ...second, id: "c3" }])).not.toBe(reviewed)
+  expect(trashIdentity([first])).not.toBe(reviewed)
+  expect(trashIdentity([first, second, { id: "c3" }])).not.toBe(reviewed)
+  expect(items).toEqual([first, second])
+})
 
 describe("the Trash in words", () => {
   test("how long something is still kept", () => {

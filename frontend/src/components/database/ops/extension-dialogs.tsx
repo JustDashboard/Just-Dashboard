@@ -67,6 +67,8 @@ import { MonoValue } from "@/components/wire/mono-value"
 
 type DialogProps = {
   extension: DbExtension
+  /** Keep choices mounted while the catalogue cannot verify this extension. */
+  held?: React.ReactElement
   onClose: () => void
   /** Something changed: the list is out of date. */
   onDone: () => void
@@ -75,9 +77,9 @@ type DialogProps = {
 /** The value a Select carries for "let the server choose", which Radix will not take as "". */
 const SERVER_CHOICE = "__server_default__"
 
-function useExtensionDetail(name: string) {
+function useExtensionDetail(name: string, held: DialogProps["held"]) {
   const { id } = useDatabase()
-  return usePoll(
+  const detail = usePoll(
     (signal) =>
       read<ExtensionDetail>(
         `/databases/${id}/server/extensions/${encodeURIComponent(name)}`,
@@ -86,8 +88,10 @@ function useExtensionDetail(name: string) {
         signal,
       ),
     0,
-    [id, name],
+    [id, name, Boolean(held)],
+    { enabled: !held },
   )
+  return { ...detail, held }
 }
 
 /**
@@ -151,7 +155,8 @@ function ExtensionFacts({ extension }: { extension: DbExtension }) {
 }
 
 /** The read every dialog waits on, said in the dialog's own place. */
-function DetailState({ detail }: { detail: { error: Error | undefined; refresh: () => void } }) {
+function DetailState({ detail }: { detail: ReturnType<typeof useExtensionDetail> }) {
+  if (detail.held) return detail.held
   return detail.error ? (
     <ErrorState what="the extension" error={detail.error} onRetry={detail.refresh} />
   ) : (
@@ -166,10 +171,10 @@ function DetailState({ detail }: { detail: { error: Error | undefined; refresh: 
  * shipped, a schema the control file fixes, nothing missing — and the
  * defaults are the server's.
  */
-export function EnableExtension({ extension, onClose, onDone }: DialogProps) {
+export function EnableExtension({ extension, held, onClose, onDone }: DialogProps) {
   const { conn } = useDatabase()
   const ids = useId()
-  const detail = useExtensionDetail(extension.name)
+  const detail = useExtensionDetail(extension.name, held)
   const [version, setVersion] = useState("")
   const [schema, setSchema] = useState("")
   const [cascadeChosen, setCascade] = useState<boolean>()
@@ -308,9 +313,9 @@ export function EnableExtension({ extension, onClose, onDone }: DialogProps) {
  * is the server's default being newer than what is installed; the versions
  * offered here are the ones with a path.
  */
-export function UpdateExtension({ extension, onClose, onDone }: DialogProps) {
+export function UpdateExtension({ extension, held, onClose, onDone }: DialogProps) {
   const ids = useId()
-  const detail = useExtensionDetail(extension.name)
+  const detail = useExtensionDetail(extension.name, held)
   const [picked, setPicked] = useState<string>()
   const data = detail.data
   const updates = data?.updates ?? []
@@ -391,14 +396,17 @@ export function UpdateExtension({ extension, onClose, onDone }: DialogProps) {
  * the command waits for CASCADE to be chosen by name, because without it the
  * engine refuses and with it they are gone.
  */
-export function DisableExtension({ extension, onClose, onDone }: DialogProps) {
+export function DisableExtension({ extension, held, onClose, onDone }: DialogProps) {
   const { id, conn } = useDatabase()
-  const detail = useExtensionDetail(extension.name)
-  const [cascade, setCascade] = useState(false)
+  const detail = useExtensionDetail(extension.name, held)
+  const [cascadeFor, setCascadeFor] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const data = detail.data
   const total = data?.dependentsTotal ?? 0
+  // A new list of objects to drop needs its own agreement.
+  const dependents = data && JSON.stringify([total, data.dependents])
+  const cascade = Boolean(dependents && cascadeFor === dependents)
   const statement = (cascade ? data?.dropCascade : data?.drop) ?? ""
 
   const run = async () => {
@@ -427,7 +435,7 @@ export function DisableExtension({ extension, onClose, onDone }: DialogProps) {
         name: <span className="font-id">{extension.name}</span>,
         facts: <ExtensionFacts extension={extension} />,
       }}
-      dirty={cascade}
+      dirty={Boolean(cascadeFor)}
       busy={busy}
       refusal={refusal}
       command="Disable"
@@ -478,7 +486,7 @@ export function DisableExtension({ extension, onClose, onDone }: DialogProps) {
                   title={`Drop ${total === 1 ? "it" : `these ${total}`} with the extension`}
                   hint="CASCADE removes them in the same statement: a column goes with its data, a view or a function goes whole."
                   checked={cascade}
-                  onCheckedChange={setCascade}
+                  onCheckedChange={(checked) => setCascadeFor(checked ? dependents : undefined)}
                 />
               </OptionList>
               {!cascade && (

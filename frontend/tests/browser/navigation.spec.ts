@@ -596,7 +596,7 @@ test("a project is a third level, and back from it lands on Deployments", async 
 
 test("a game server gets the two pages nothing else has", async ({ page }) => {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",

@@ -341,7 +341,10 @@ func (p *pullRequests) cliWrite(ctx context.Context) error {
 }
 
 // Merge merges a pull request as the dashboard's own account.
-func (p *pullRequests) Merge(ctx context.Context, repository string, number int, method string, deleteBranch bool, headSHA string) error {
+func (p *pullRequests) Merge(ctx context.Context, repository string, number int, request pullRequestMergeRequest) error {
+	if !strings.EqualFold(request.Repository, "https://"+ghx.DefaultHost+"/"+repository) {
+		return ghx.ErrPullChanged
+	}
 	if err := p.cliWrite(ctx); err != nil {
 		return err
 	}
@@ -350,7 +353,7 @@ func (p *pullRequests) Merge(ctx context.Context, repository string, number int,
 		return err
 	}
 	defer release()
-	return p.github.MergePullIn(ctx, "", repository, number, method, deleteBranch, headSHA)
+	return p.github.MergePullIn(ctx, repository, number, request.Method, request.DeleteBranch, request.PullTarget)
 }
 
 // Comment posts a plain comment on a pull request as the dashboard's own
@@ -437,36 +440,38 @@ func (p *pullRequests) PullRequestState(ctx context.Context, repository string, 
 
 // CheckoutPulls is the Git page's reading of one checkout's open pull
 // requests, as that checkout's owner: display for that page, not trust.
-// Kept a minute per checkout, because the list page polls.
-func (p *pullRequests) CheckoutPulls(ctx context.Context, path, repository string) ([]ghx.PullRequest, error) {
+// Cache the CLI's actual target with the list. A fork's origin is only a
+// discovery hint, never a key for joining deployments or invalidating reads.
+func (p *pullRequests) CheckoutPulls(ctx context.Context, path string) (string, []ghx.PullRequest, error) {
 	p.mu.Lock()
 	cached, ok := p.checkouts[path]
 	p.mu.Unlock()
 	if ok && time.Since(cached.at) < pullCheckoutTTL {
-		return append([]ghx.PullRequest(nil), cached.pulls...), nil
+		return cached.repository, append([]ghx.PullRequest(nil), cached.pulls...), nil
 	}
 	release, err := p.acquire(ctx)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	pulls, err := p.github.ListPulls(ctx, path, "open", 30)
+	repo, pulls, err := p.github.ListPulls(ctx, path, "open", 30)
 	release()
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	if pulls == nil {
-		pulls = []ghx.PullRequest{}
+	repository := repo.PublicName()
+	if repository == "" {
+		return "", nil, errors.New("the checkout's GitHub CLI default is not on github.com")
 	}
 	p.mu.Lock()
 	p.checkouts[path] = cachedPulls{at: time.Now(), repository: repository, pulls: pulls}
 	p.mu.Unlock()
-	return append([]ghx.PullRequest(nil), pulls...), nil
+	return repository, append([]ghx.PullRequest(nil), pulls...), nil
 }
 
 // checkoutFor is the path of a checkout of the repository under the git
 // roots, for the Overview's link to the Git page. Display only: nothing is
-// read through it. The discovery walks every root and runs git per
-// checkout, so its answer is kept for a minute.
+// read through it. The search walks every root, so its answer is kept for a
+// minute.
 func (p *pullRequests) checkoutFor(ctx context.Context, repository string) string {
 	p.mu.Lock()
 	paths, at := p.repoPaths, p.repoPathAt
@@ -475,7 +480,7 @@ func (p *pullRequests) checkoutFor(ctx context.Context, repository string) strin
 		paths = map[string]string{}
 		if p.git != nil && p.git.Available() {
 			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			repos, err := p.git.Discover(ctx)
+			repos, err := p.git.Origins(ctx)
 			cancel()
 			if err == nil {
 				for _, repo := range repos {

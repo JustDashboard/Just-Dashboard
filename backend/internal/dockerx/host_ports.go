@@ -4,8 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
-
-	"github.com/docker/docker/api/types/container"
+	"time"
 )
 
 // HostPortBinding is a host port a container publishes or will publish when
@@ -23,11 +22,7 @@ type HostPortBinding struct {
 // its configuration says a port is spoken for; a binding left for Docker to
 // choose names no port and is left out.
 func (c *Client) HostPortBindings(ctx context.Context) ([]HostPortBinding, error) {
-	cli, err := c.api(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items, err := cli.ContainerList(ctx, container.ListOptions{All: true})
+	items, saidAt, err := c.engineList(ctx, true, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +40,7 @@ func (c *Client) HostPortBindings(ctx context.Context) ([]HostPortBinding, error
 			}
 			continue
 		}
-		insp, err := cli.ContainerInspect(ctx, it.ID)
+		insp, err := c.inspectListed(ctx, &Container{ID: it.ID, Name: name, State: it.State, Status: it.Status, saidAt: saidAt}, time.Now())
 		if err != nil || insp.HostConfig == nil {
 			continue
 		}

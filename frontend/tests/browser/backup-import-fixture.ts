@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import type { Page, Route } from "@playwright/test"
-import { jobs } from "./workbench-fixture"
+import { jobs, serveRuns } from "./workbench-fixture"
 
 /**
  * The API a fresh server's Backups page talks to while it imports from a
@@ -230,10 +230,7 @@ export async function mockImport(page: Page) {
     (url) => url.pathname === "/api/v1/backups/9",
     (route) => json(route, importedJob),
   )
-  await page.route(
-    (url) => url.pathname === "/api/v1/backups/9/runs",
-    (route) => json(route, { runs: importedRuns, running: false }),
-  )
+  await serveRuns(page, 9, () => ({ runs: importedRuns, running: false }))
   await page.route(
     (url) => url.pathname === "/api/v1/backups/runs/902/restore-plan",
     (route) =>

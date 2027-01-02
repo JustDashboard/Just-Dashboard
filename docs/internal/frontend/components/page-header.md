@@ -52,7 +52,8 @@ Every detail page places the same things in the same places.
 inline verb is the command (the first verb when none is inline), everything else goes in a menu
 named "More actions for `<name>`".
 The command says the verb's `short` word where it has one ("Logs" for "Open logs") and keeps `label`
-as its accessible name. On a phone the command is its icon alone, and the tip on hover or focus
+as its accessible name. A disabled command with a reason has it as an accessible description.
+On a phone the command is its icon alone, and the tip on hover or focus
 says that name, the words a screen reader hears, never the shorter ones. Spread it in:
 
 ```tsx

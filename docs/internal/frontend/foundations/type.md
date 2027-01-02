@@ -95,8 +95,12 @@ have it already. A figure in a sentence does not need it.
 The files are in `src/app/fonts/` beside their licences, both the SIL Open Font License 1.1. Nothing
 is fetched from another server, at build time or in the browser.
 
-A canvas cannot use a class. The terminal and the editor take their face from `lib/code-font.ts`, which
-waits for it before it measures a cell. `app/fonts.css` says how the files were made.
+A canvas cannot use a class. The terminal, the editor and file comparisons share one choice per
+document in `lib/code-font.ts`. On Apple devices they use the system face. Elsewhere they wait up to
+one second for Geist Mono before measuring a cell. If the file fails or takes longer, the system's
+monospace stack stays in use for that document. A late download cannot move text under a measured
+caret. `terminal-diff.spec.ts` checks the socket and an edit in both cases.
+`app/fonts.css` says how the files were made.
 
 `body` sets `text-rendering: geometricPrecision`. Without it, Chromium on Linux rounds the width of
 every letter to a whole pixel and small text falls apart.

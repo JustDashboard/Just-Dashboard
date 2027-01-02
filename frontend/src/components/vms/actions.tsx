@@ -155,7 +155,7 @@ export function useVMControls(refresh: () => void, onRemove?: () => void) {
       await post(`${path}/${action}`, { ...fields, targetToken: vm.targetToken })
       // Detail requests own a separate poll. A quick Back must not reuse the
       // fleet answer from before a successful change or deletion.
-      if (onRemove) sharedPoll("/vms").clear()
+      if (onRemove) sharedPoll("/vms").invalidate("change")
       if (onRemove && (action === "delete" || action === "undefine")) onRemove()
       else refresh()
     })

@@ -61,10 +61,14 @@
   `GET /ports/firewall` answers `{backend, available, enabled, editable, incoming, orphanRules}`:
   `netsec.OrphanRules` lists the inbound allows on single ports or lists that no socket and no Docker
   publication answers (ranges, every-port, profile and interface rules and ufw's IPv6 twins are left out).
-  It reads the firewall afresh each call, uncached, because the page deletes an orphan by number through
-  the existing destructive `DELETE /firewall/rules/{n}` and ufw renumbers on every delete; the page also
-  re-reads `/firewall/` and refuses when the number now names another rule. Any signed-in account may
-  read it, as it may read `/firewall/`.
+  It reads the firewall on each call rather than through `RecentStatus`, because the page deletes an orphan
+  and ufw renumbers on every delete. On confirmation the page reads `/ports/firewall` again. It sends
+  the destructive `DELETE /firewall/rules/{n}?id=…` only if the same number, identity and text still
+  appear together in the editable orphan list. A listener or Docker publication can still start
+  between that check and deletion. Under the dashboard's change lock the backend follows a moved identity to
+  its current number. If that identity has vanished it returns `409 rule_changed`. External UFW
+  commands do not take this lock and can still renumber the list between lookup and deletion.
+  Any signed-in account may read it, as it may read `/firewall/`.
   `GET /ports` also says what the proxy does with each socket (`proxysvc.AttachProxy` in
   `ports_routes.go`): `routes` are the enabled sites whose upstream reaches the TCP socket
   (`SitesForUpstreamPort`, shared with the container routes view: `localhost`, a loopback, `0.0.0.0` or one
@@ -1356,14 +1360,28 @@
   when every record was read. The store's cap (`storeCap`, 300,000 requests) is not kept by
   `enforceCap` during a merged read: dropping the least recently used record would drop the one the
   next poll reads first, and every poll re-read every record. After each record `settleMerged` keeps
-  the store under nine tenths of the cap without dropping any of the answer's records whole: records
-  outside the answer go first, least recently asked-about first, as far as the answer's set leaves
-  room (it gets at least half), then the set's largest records are trimmed of their oldest requests
-  to an even share of what the smaller ones leave, and marked incomplete. A trimmed record keeps its place in its file, so a poll with
-  nothing new reads nothing, and the history answers what was trimmed. While one record is read the
+  the store under nine tenths of the cap. The protected set includes the answer's records and any
+  route followed by a tail. Other records go first, least recently asked-about first, as far as
+  this set leaves room (it gets at least half). Then the largest records in the set lose their oldest
+  requests until each fits an even share of what the smaller ones leave. This marks them incomplete.
+  A trimmed record keeps its place in its file, so a poll with nothing new reads nothing.
+  The history answers what was trimmed. While one record is read the
   store can briefly hold the cap plus that record (at most `routeCap`). A single site's read keeps the
-  cap with `enforceCap` exactly as before. In
-  the `Collector` every reading is a fold that ignores feed order, so the summary (totals, classes,
+  cap with `enforceCap`: the records asked about longest ago are cut to their last 75 minutes
+  (`keepRecent`, further where an alert asks for more), and dropped only where that is not enough.
+  Tails enforce this cap after releasing the route lock, including when a drain starts with `FromNow`.
+  Under pressure a tailed record can lose older requests but keeps its file position and sequence
+  until the idle sweep. A cut record answers `FiguresOnly` over the part it holds, with the coverage
+  of the whole. The overview, cards and alerts ask about every route in turn and read each log
+  from its start once.
+  A page, download or wider window restores earlier rows up to the saved cursor (`record.restore`).
+  It checks the retained tail before joining older rows to it. Only newly followed bytes receive
+  new sequence numbers, so a live reader can continue through restoration or rotation. A full batch
+  resumes after the last row it delivered. Downloads apply the store cap before delivering rows.
+  A record that later drops more at `routeCap`, under pressure from other tails or for a merged answer,
+  is an ordinary trimmed record from then on (`dropOldest`). It begins at the first request it holds,
+  and the history answers what is older. In the `Collector` every reading is a fold that ignores
+  feed order, so the summary (totals, classes,
   facets with `hosts`, latency, buckets, audience, slowest) is the records' as if they were one.
   The rows are not: one record's are the last fed, so `KeepNewest` swaps that buffer for a bounded
   min-heap by instant, and `entries` are the newest `limit` across every record, newest first. Each
@@ -1581,8 +1599,19 @@
   lineage or import — unless `force`, which the page sends only after its dialog has named those
   sites. Host-Caddy `tls` file references are not detected, and neither is a Docker Caddy route that
   serves a copy of a lineage or import (`docker_caddy_copies.go`): `UsedBy` is nginx's sites only.
+  **Checking the reviewed certificate.** The page sends `expect` on these two routes, on
+  `DELETE /certificates/caddy` and on `POST /certificates/revoke`. It carries the inventory's
+  `path`, SHA-256 `fingerprint`, `usedBy` and `usedByStreams`. The lineage delete takes an array
+  of these in the order of `names`. Older callers may omit it. A different leaf or set of users
+  stops the operation (409 `certificate_changed` or the existing `in_use` refusal).
+  `DeleteReviewedImport` checks under the site lock and the pair writers' `privateMu`.
+  `CheckLineage` compares the inventory file and the leaf in certbot's renewal configuration
+  before starting the job and again after `HoldCertbot`, immediately before each command. A change
+  during the wait fails the job. The renewal list also carries `fingerprint` so its selection
+  can be checked against the inventory. These locks cover dashboard operations. An independent
+  process can still change a file between the last check and the external command.
   **A certificate the Docker ingress holds** is deleted by `DELETE /certificates/caddy {path}`
-  (`docker_caddy_cert_delete.go`, `DeleteCaddyCertificate`; system.admin, destructive with an ordinary
+  (`docker_caddy_cert_delete.go`, `DeleteReviewedCaddyCertificate`; system.admin, destructive with an ordinary
   confirmation, audited as `certificates.caddy.delete` with the path and the release copies removed and
   kept). `path` is the inventory's, and must be exactly
   `/data/caddy/certificates/<issuer>/<name>/<file>.crt`, each part a plain directory name
@@ -1594,8 +1623,8 @@
   (`rm -rf -- <dir>` as a fixed script's argument). The release copies for the certificate's names go
   with it through `PruneCertificateEvidence`, so one a release still names is kept and reported in
   `keptCopies`. Nothing is revoked; Caddy orders a new certificate if a route names the domain again.
-  The page's "Delete unused" checklist offers every certbot, imported and Caddy certificate whose
-  `UsedBy` and `UsedByStreams` are empty, expired or not, never forces, and ticks only Caddy's: a
+  The page's "Delete unused" checklist offers readable certbot, imported and Caddy certificates
+  with a fingerprint and empty `UsedBy` and `UsedByStreams`, expired or not, never forces, and ticks only Caddy's: a
   lineage or import no nginx site names, expired or not, may still be what a Caddy route's copy is
   refreshed from.
 - **Where an issuance or a renewal failed, and whose it is to fix** (`issue_diagnosis.go`).
@@ -2099,6 +2128,8 @@
     program only in nginx's own namespace. The error log is the configuration's first top-level
     `error_log` file, else the build's, read only under `/var/log` or `JD_NGINX_DIR` — the states are
     shown to every account and the dashboard runs as root. `nginx -V` is kept a minute per service.
+    When reads overlap a binary upgrade, the stream probe, module report and pending tracker each
+    keep the successful read that started most recently, even if an older read finishes last.
   - **Links and unreadable files.** The listing names a symbolic link (`link`, and "a symbolic link" in
     `unsupported`, so the form opens read-only; a save over one is `stream_handwritten`) and says a link to
     nothing links to nothing. Delete (`StreamDeletion`) removes a link as a link, leaving its target, and
@@ -2537,7 +2568,10 @@
   and forgotten by every verb that applies, restores, removes or retires a deployment's route and by
   the certificate step, whose preparation route is a file there while it orders
   (`forgetIngressRoutes`, with a listing that began before the change never kept);
-  each record refreshed at most every fifteen seconds, which costs only the bytes appended since), `GET /proxy/traffic/{name}?window=15m|1h|6h|24h|7d`
+  each record refreshed at most every fifteen seconds, which costs only the bytes appended since, and
+  asked with `Filter.FiguresOnly`: the totals, the timings and the columns without the rows, the ranked
+  tables and the audience, which are most of what a request costs to count and which a card, an alert,
+  a release's watcher and the metrics export never show), `GET /proxy/traffic/{name}?window=15m|1h|6h|24h|7d`
   plus the deployment filter params (a `RequestWindow` with `logs`), `GET /proxy/traffic/{name}/tail?after=`
   (polled tail from the window's cursor), `GET /proxy/traffic/{name}/export` (CSV), and
   `GET /proxy/errors?site=&window=`: the last 8 MB of the site's error log, or of nginx's (the http

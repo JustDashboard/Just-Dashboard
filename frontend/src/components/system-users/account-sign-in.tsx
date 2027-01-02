@@ -526,6 +526,7 @@ function AddKeyDialog({
   const guard = useDiscardGuard({
     dirty: useMoved(key, label, github, passphrase, restrictions),
     oneTime: privateKey ? "private key" : undefined,
+    oneTimePending: busy && mode === "generate",
     busy,
     onClose,
   })

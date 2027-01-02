@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 )
 
 func testManager(t *testing.T) *Manager {
@@ -562,4 +564,24 @@ func TestAJobMissingItsStartRecordCannotRun(t *testing.T) {
 		j, _, _ := m.Get(job.ID)
 		return j.Status == StatusFailed && j.ExitCode == -1 && strings.Contains(j.Error, "no space")
 	})
+}
+
+// A job changes the server with no request around it, and the page asks again
+// as soon as the job says it has ended.
+func TestWhatAJobChangedIsNotHiddenByAnEarlierRead(t *testing.T) {
+	ask := hostexectest.SharedAnswer(t)
+	m := testManager(t)
+	started := m.Start(Spec{Kind: "test", Title: "Install"}, func(context.Context, Emitter) error {
+		if got := ask(); got != "1" {
+			t.Errorf("asked while it ran: %s", got)
+		}
+		return nil
+	})
+	waitFor(t, "the job to finish", func() bool {
+		job, _, _ := m.Get(started.ID)
+		return job.Status != StatusRunning
+	})
+	if got := ask(); got != "2" {
+		t.Fatalf("asked after it: the answer of run %s", got)
+	}
 }

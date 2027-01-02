@@ -24,6 +24,7 @@ import {
   rehearsalPolicyLine,
 } from "@/components/deploy/rehearsal-model"
 import { useSettingDraft } from "@/components/deploy/settings/use-configuration"
+import { freshPolicy } from "@/components/deploy/settings/fresh-policy"
 import {
   SettingForm,
   SettingSection,
@@ -37,6 +38,8 @@ type RehearsalDraft = {
   connectionId: string
   whenUnavailable: RehearsalPolicy["whenUnavailable"]
   restoreMinutes: string
+  /** A change of seconds alone must still be caught before a whole-policy save. */
+  restoreTimeoutSeconds: number
   maxBackupMb: string
 }
 
@@ -46,6 +49,7 @@ function draftOf(policy: RehearsalPolicy): RehearsalDraft {
     connectionId: String(policy.connectionId),
     whenUnavailable: policy.whenUnavailable,
     restoreMinutes: String(Math.max(1, Math.round(policy.restoreTimeoutSeconds / 60))),
+    restoreTimeoutSeconds: policy.restoreTimeoutSeconds,
     maxBackupMb: String(policy.maxBackupMb),
   }
 }
@@ -66,7 +70,7 @@ function problemsOf(draft: RehearsalDraft) {
   }
 }
 
-function policyOf(draft: RehearsalDraft): RehearsalPolicy | string {
+function policyOf(draft: RehearsalDraft, saved: RehearsalDraft): RehearsalPolicy | string {
   const problem = Object.values(problemsOf(draft)).find(Boolean)
   if (problem) return problem
   const minutes = Number(draft.restoreMinutes)
@@ -75,7 +79,8 @@ function policyOf(draft: RehearsalDraft): RehearsalPolicy | string {
     enabled: draft.enabled,
     connectionId: Number(draft.connectionId) || 0,
     whenUnavailable: draft.whenUnavailable,
-    restoreTimeoutSeconds: minutes * 60,
+    restoreTimeoutSeconds:
+      draft.restoreMinutes === saved.restoreMinutes ? saved.restoreTimeoutSeconds : minutes * 60,
     maxBackupMb: size,
   }
 }
@@ -124,7 +129,7 @@ export function RehearsalForm({
   const value = draft.value
   const patch = (next: Partial<RehearsalDraft>) => draft.set({ ...value, ...next })
   const [error, setError] = useState<string>()
-  const parsed = policyOf(value)
+  const parsed = policyOf(value, draft.saved)
   const problems = problemsOf(value)
   // A value out of bounds is said under its field, and the head keeps the
   // terms in force. Switched off, the fields are folded away: the head says it.
@@ -149,7 +154,11 @@ export function RehearsalForm({
     }
     setError(undefined)
     try {
-      await draft.send(async () => draftOf(await put<RehearsalPolicy>(`${base}/rehearsal`, parsed)))
+      await draft.send(async () => {
+        const path = `${base}/rehearsal`
+        await freshPolicy(path, draft.saved, draftOf)
+        return draftOf(await put<RehearsalPolicy>(path, parsed))
+      })
       return true
     } catch (failure) {
       notify.error("Could not save the rehearsal terms", failure)

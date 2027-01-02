@@ -52,6 +52,8 @@ var (
 	ErrTrashUnavailable = errors.New("this cannot go to the Trash")
 	// ErrNotInTrash is an id that names nothing in any Trash folder.
 	ErrNotInTrash = errors.New("nothing in the Trash has that id")
+	// ErrTrashChanged leaves every item in place until the new listing has been reviewed.
+	ErrTrashChanged = errors.New("the items in the Trash changed. Review the list before emptying it")
 )
 
 // TrashUnavailableError says why an item cannot go to the Trash, in words the
@@ -976,24 +978,69 @@ func (t *Trash) Discard(id string) error {
 
 // Empty deletes everything in every Trash folder for good.
 func (t *Trash) Empty() (removed int, bytes int64, err error) {
+	gone, bytes, err := t.EmptyMatching(nil)
+	return len(gone), bytes, err
+}
+
+// EmptyMatching checks the whole set before the first removal. Keep the
+// checked holders on their pinned roots: another put after this reading must
+// never get swept up in a second directory walk. A nil list is the original
+// unconditional Empty. Return the exact ids removed, even on partial failure,
+// so only their held versions are forgotten.
+func (t *Trash) EmptyMatching(expected []string) (gone []string, bytes int64, err error) {
+	remaining := make(map[string]bool, len(expected))
+	for _, id := range expected {
+		if !trashIDPattern.MatchString(id) || remaining[id] {
+			return nil, 0, ErrTrashChanged
+		}
+		remaining[id] = true
+	}
 	t.on(func(s *Service) {
-		var errs []error
 		bins := t.pinAll(s)
 		defer closeAll(bins)
+		type holder struct {
+			root *os.Root
+			id   string
+			size int64
+		}
+		var targets []holder
 		for _, bin := range bins {
 			for _, id := range trashIDs(bin.root) {
-				record, _ := readTrashRecord(bin.root, id)
-				if err := removeTrashItem(bin.root, id); err != nil {
-					errs = append(errs, err)
-					continue
+				record, readErr := readTrashRecord(bin.root, id)
+				if expected != nil {
+					// Match List. A holder without an item can be a put in
+					// progress. Never remove it on a listing's authority.
+					if readErr != nil {
+						continue
+					}
+					if _, statErr := bin.root.Lstat(filepath.Join(id, record.Name)); statErr != nil {
+						continue
+					}
+					if !remaining[id] {
+						err = ErrTrashChanged
+						return
+					}
+					delete(remaining, id)
 				}
-				removed++
-				bytes += record.Size
+				targets = append(targets, holder{bin.root, id, record.Size})
 			}
+		}
+		if len(remaining) != 0 {
+			err = ErrTrashChanged
+			return
+		}
+		var errs []error
+		for _, target := range targets {
+			if err := removeTrashItem(target.root, target.id); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			gone = append(gone, target.id)
+			bytes += target.size
 		}
 		err = errors.Join(errs...)
 	})
-	return removed, bytes, err
+	return gone, bytes, err
 }
 
 // Expired is one item the background sweep removed.

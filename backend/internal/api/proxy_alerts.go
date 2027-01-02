@@ -1184,7 +1184,7 @@ func watchAlertReading(rule proxyAlertRule, domains []watchedDomain) proxyAlertR
 // window, through the same store and cache as the Traffic page.
 func (s *Server) readSiteErrorAlert(ctx context.Context, rule proxyAlertRule, now time.Time) proxyAlertReading {
 	reading := newProxyAlertReading()
-	filter := accesslog.Filter{Since: now.Add(-time.Duration(rule.Params.Minutes) * time.Minute), Until: now, Limit: 1}
+	filter := accesslog.Filter{Since: now.Add(-time.Duration(rule.Params.Minutes) * time.Minute), Until: now, FiguresOnly: true}
 	for _, logs := range s.modules.proxy.AllSiteLogs() {
 		if logs.Access == "" || ctx.Err() != nil {
 			continue

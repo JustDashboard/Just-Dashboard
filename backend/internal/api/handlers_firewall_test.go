@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netx"
@@ -41,6 +44,31 @@ func TestFirewallAccessIsReadableByAnyReader(t *testing.T) {
 	w := c.do(http.MethodGet, "/api/v1/firewall/access", "", nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"checks"`) {
 		t.Fatalf("access = %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestFirewallPreflightReadsUFWAgainAfterAPageRead(t *testing.T) {
+	c, _ := newClient(t)
+	boundaryHostForTest(t, "", nil)
+	dir := hostexectest.Tools(t, map[string]string{
+		"ufw": `case "$*" in
+"status numbered") echo "Status: active" ;;
+"status verbose")
+	echo x >> "$PATH/verbose"
+	printf 'Status: active\nDefault: deny (incoming), allow (outgoing), disabled (routed)\n' ;;
+"app list") echo "Available applications:" ;;
+*) exit 1 ;;
+esac`,
+	})
+	for i, path := range []string{"/api/v1/firewall/", "/api/v1/firewall/preflight?op=disable"} {
+		w := c.do(http.MethodGet, path, "", nil)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"backend":"ufw"`) {
+			t.Fatalf("%s = %d %s", path, w.Code, w.Body.String())
+		}
+		runs, err := os.ReadFile(filepath.Join(dir, "verbose"))
+		if err != nil || strings.Count(string(runs), "x") != i+1 {
+			t.Fatalf("ufw status verbose after %s = %q, %v", path, runs, err)
+		}
 	}
 }
 

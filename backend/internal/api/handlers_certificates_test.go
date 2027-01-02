@@ -843,9 +843,15 @@ func fakeRenewalService(t *testing.T) string {
 d=%q
 echo "systemctl $*" >> "$d/argv.log"
 case "$1" in
-is-active) [ "$2" = certbot.timer ] && { echo active; exit 0; }; echo inactive; exit 3 ;;
 show)
-	[ "$2" = "-p" ] && { echo not-found; exit 0; }
+	if [ "$2" = "-p" ]; then
+		shift 3
+		for unit; do
+			if [ "$unit" = certbot.timer ]; then printf 'LoadState=loaded\nActiveState=active\n\n'
+			else printf 'LoadState=not-found\nActiveState=inactive\n\n'; fi
+		done
+		exit 0
+	fi
 	[ "$2" = certbot.timer ] && { printf 'Unit=certbot.service\nNextElapseUSecRealtime=Mon 2026-09-28 09:12:44 UTC\n'; exit 0; }
 	[ "$2" = certbot.service ] && cat "$d/service"
 	exit 0 ;;
@@ -1190,5 +1196,87 @@ func TestRenewalHookRoutesInstallAndRemoveTheHook(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(path); string(raw) != "#!/bin/sh\nmine\n" {
 		t.Fatalf("somebody else's file changed: %q", raw)
+	}
+}
+
+func TestCertificateRemovalRechecksTheLineageAfterWaiting(t *testing.T) {
+	for _, verb := range []string{"delete", "revoke"} {
+		t.Run(verb, func(t *testing.T) {
+			host := useFakeCertbot(t, "webroot")
+			c, s := newClient(t)
+			const name = "app.example.com"
+			path := "/api/v1/certificates/" + verb
+			host.lineage(t, name, name)
+			body := func() string {
+				t.Helper()
+				list, err := s.modules.proxy.ListCertificates(t.Context())
+				if err != nil || len(list) != 1 || list[0].Fingerprint == "" {
+					t.Fatalf("inventory = %+v, %v", list, err)
+				}
+				review := proxysvc.CertificateReview{Path: list[0].Path, Fingerprint: list[0].Fingerprint, UsedBy: list[0].UsedBy, UsedByStreams: list[0].UsedByStreams}
+				var req any = revokeRequest{Name: name, Expect: &review}
+				if verb == "delete" {
+					req = certDeleteRequest{Names: []string{name}, Expect: []proxysvc.CertificateReview{review}}
+				}
+				raw, err := json.Marshal(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(raw)
+			}
+			reviewed := body()
+			release, err := proxysvc.HoldCertbot(t.Context(), "a deployment", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
+			w := c.do(http.MethodPost, path, reviewed, nil)
+			if w.Code != http.StatusAccepted {
+				t.Fatalf("while waiting: %d %s", w.Code, w.Body)
+			}
+			job := decodeJob(t, w.Body.Bytes())
+			host.lineage(t, name, name)
+			release()
+			if final := waitForJob(t, s, job.ID); final.Status != jobs.StatusFailed || strings.Contains(host.argv(t), verb+" --") {
+				t.Fatalf("acted on the renewal: %+v, argv %q", final, host.argv(t))
+			}
+			w = c.do(http.MethodPost, path, reviewed, nil)
+			if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "certificate_changed") {
+				t.Fatalf("stale retry: %d %s", w.Code, w.Body)
+			}
+			w = c.do(http.MethodPost, path, body(), nil)
+			if w.Code != http.StatusAccepted {
+				t.Fatalf("after review: %d %s", w.Code, w.Body)
+			}
+			if final := waitForJob(t, s, decodeJob(t, w.Body.Bytes()).ID); final.Status != jobs.StatusSucceeded || !strings.Contains(host.argv(t), verb+" --") {
+				t.Fatalf("matching job: %+v, argv %q", final, host.argv(t))
+			}
+		})
+	}
+}
+
+func TestImportedCertificateDeleteRejectsAReplacement(t *testing.T) {
+	useFakeCertbot(t)
+	c, _ := newClient(t)
+	install := func(replace bool) *proxysvc.ImportResult {
+		t.Helper()
+		cert, key := testCertificate(t, []string{"unused.example.com"})
+		imported, err := proxysvc.ImportCertificate("unused", cert, key, replace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return imported
+	}
+	old := install(false)
+	fresh := install(true)
+	for _, test := range []struct {
+		pair   *proxysvc.ImportResult
+		status int
+	}{{old, http.StatusConflict}, {fresh, http.StatusNoContent}} {
+		body := fmt.Sprintf(`{"expect":{"path":%q,"fingerprint":%q,"usedBy":[],"usedByStreams":[]}}`, test.pair.CertPath, test.pair.Cert.Fingerprint)
+		w := c.do(http.MethodDelete, "/api/v1/certificates/imported/unused", body, nil)
+		if w.Code != test.status || test.status == http.StatusConflict && !strings.Contains(w.Body.String(), "certificate_changed") {
+			t.Fatalf("delete: %d %s", w.Code, w.Body)
+		}
 	}
 }

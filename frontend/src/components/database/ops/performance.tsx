@@ -64,6 +64,7 @@ function useLiveSessions(id: number, enabled: boolean) {
   const poll = usePoll((signal) => readActivity(id, signal), SESSIONS_EVERY_MS, [id], {
     enabled,
     key: activityKey(id),
+    retainOnChange: true,
   })
   const { data, error } = poll
   const live = useMemo<LiveSessions | undefined>(() => {

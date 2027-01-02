@@ -198,8 +198,8 @@ func (s *Service) Availability(ctx context.Context) Availability {
 	// would reject. It is detected and driven on the host instead.
 	if hostexec.Available("nginx") {
 		a.Nginx = true
-		if out, err := hostexec.Command(ctx, "nginx", "-v").CombinedOutput(); err == nil || len(out) > 0 {
-			a.NginxVer = parseNginxVersion(string(out))
+		if out, err := nginxVersion(ctx); err == nil || len(out) > 0 {
+			a.NginxVer = parseNginxVersion(out)
 		}
 	}
 	if hostexec.Available("caddy") {

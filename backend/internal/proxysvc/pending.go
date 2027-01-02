@@ -117,8 +117,9 @@ type pendingTracker struct {
 	watch   []string
 	// main is the last main configuration `nginx -T` named, for when it
 	// cannot be run.
-	main  string
-	build *nginxBuild
+	main    string
+	build   *nginxBuild
+	buildAt time.Time
 	// processes lists nginx's processes; nil reads /proc. settle, dumpWait
 	// and slack override pendingSettle, pendingDumpWait and effectiveSlack.
 	// All four are for tests.
@@ -1071,11 +1072,15 @@ func (t *pendingTracker) nginxBuild(ctx context.Context) nginxBuild {
 	t.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := hostexec.Command(ctx, "nginx", "-V").CombinedOutput()
-	build := parseNginxBuild(string(out))
+	began := time.Now()
+	out, err := nginxVersion(hostexec.WithoutSharedReads(ctx))
+	build := parseNginxBuild(out)
 	if err == nil {
 		t.mu.Lock()
-		t.build = &build
+		// Concurrent first reads can straddle a package upgrade.
+		if !t.buildAt.After(began) {
+			t.build, t.buildAt = &build, began
+		}
 		t.mu.Unlock()
 	}
 	return build

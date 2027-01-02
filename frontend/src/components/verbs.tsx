@@ -71,7 +71,7 @@ export type MenuVerb = {
   danger?: boolean
   disabled?: boolean
   /**
-   * Why a disabled verb is off, said on hover and focus of its menu item. A
+   * Why a disabled verb is off, on its row icon and in the menu. A
    * held verb with a reason stays focusable (it is `aria-disabled` rather
    * than taken out of the menu), so the keyboard reaches the reason too.
    */
@@ -177,7 +177,15 @@ export function VerbActions({
             key={verb.key}
             label={verb.label}
             disabled={verb.disabled}
-            className={cn(verb.danger && DANGER_AT_REST)}
+            aria-description={verb.disabled ? verb.reason : undefined}
+            tooltip={verb.disabled && verb.reason ? `${verb.label}. ${verb.reason}` : undefined}
+            className={cn(
+              verb.danger && DANGER_AT_REST,
+              verb.disabled &&
+                verb.reason &&
+                "disabled:pointer-events-auto disabled:hover:bg-transparent",
+              verb.danger && verb.disabled && verb.reason && "disabled:hover:text-muted-foreground",
+            )}
             onClick={(event) => {
               event.stopPropagation()
               verb.run?.()

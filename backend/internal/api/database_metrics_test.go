@@ -22,7 +22,7 @@ import (
 
 // A protocol fixture answers INFO without an external service. The test still
 // exercises connection opening, the real engine reader and SQLite persistence.
-func metricRedis(t *testing.T, delay ...time.Duration) string {
+func metricRedis(t *testing.T, delays map[string]time.Duration) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -59,16 +59,17 @@ func metricRedis(t *testing.T, delay ...time.Duration) string {
 					if count == 0 {
 						return
 					}
-					if len(delay) > 0 {
+					command := strings.ToLower(args[0])
+					if delay := delays[command]; delay > 0 {
 						// Late, but never past the test: a reply nobody waits
 						// for any more is not worth holding the goroutine.
 						select {
-						case <-time.After(delay[0]):
+						case <-time.After(delay):
 						case <-held.Done():
 							return
 						}
 					}
-					switch strings.ToLower(args[0]) {
+					switch command {
 					case "hello":
 						fmt.Fprint(conn, "-ERR unknown command 'hello'\r\n")
 					case "ping":
@@ -88,7 +89,7 @@ func metricRedis(t *testing.T, delay ...time.Duration) string {
 
 func TestDatabaseMetricsRecordWithoutAViewerAndSurviveRestart(t *testing.T) {
 	s := testServer(t)
-	id := saveOpsConnection(t, s, "history", dbx.DriverRedis, metricRedis(t))
+	id := saveOpsConnection(t, s, "history", dbx.DriverRedis, metricRedis(t, nil))
 	s.startDatabaseMetrics(context.Background())
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -201,7 +202,7 @@ func TestDatabaseMetricsScopeRetentionBucketsAndGaps(t *testing.T) {
 
 func TestDatabaseMetricsRedisRespectsCollectionDeadline(t *testing.T) {
 	s := testServer(t)
-	id := saveOpsConnection(t, s, "slow", dbx.DriverRedis, metricRedis(t, time.Second))
+	id := saveOpsConnection(t, s, "slow", dbx.DriverRedis, metricRedis(t, map[string]time.Duration{"ping": time.Second}))
 	rec, err := scanDBConn(s.Store.DB.QueryRow(`SELECT `+dbConnColumns+` FROM db_connections WHERE id=?`, id).Scan)
 	if err != nil {
 		t.Fatal(err)

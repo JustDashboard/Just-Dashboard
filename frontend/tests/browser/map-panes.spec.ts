@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { frameFoot, tabBar } from "./phone-frame"
+import { expectGlassBudget } from "./live-glass"
 import { mockFleet, refusal } from "./database-fleet-fixture"
 import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
@@ -22,6 +23,7 @@ for (const [path, query, id, name, mock] of [
     const frame = page.locator(`.react-flow__node[data-id="frame:${id.split("/")[0]}"]`)
     await expect(frame).toBeVisible({ timeout: 15000 })
     await expect(bar).toHaveCount(0)
+    await expectGlassBudget(page, `${path} with zoom and view controls`)
     for (const width of [1440, 1280]) {
       await page.setViewportSize({ width, height: 900 })
       await page.evaluate(() => {
@@ -126,6 +128,7 @@ for (const [path, query, id, name, mock] of [
     const actions = page.locator(".glass-bar").filter({ has: open })
     const action = (await actions.boundingBox())!
     expect(action.y + action.height).toBeLessThan(tabs.y)
+    await expectGlassBudget(page, `${path} with a destination on a landscape phone`)
     // Toasts and docks must clear the actions, then reclaim their space on the other panes.
     const occupied = () =>
       page.evaluate(() =>

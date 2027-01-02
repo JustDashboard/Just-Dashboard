@@ -220,8 +220,11 @@ protection's work, not the split's.
   both releases' readings, the verdict, the decision and how it ended.
 - `POST …/canary/promote` and `POST …/canary/abort` — the service-control capability, as a deploy is,
   `202` with the trial, `409 no_canary` without an open one and `409 canary_decided` when one decision
-  has already been asked for; audited `deploy.canary.promote` and `deploy.canary.abort`. The run holding
-  the trial carries the decision out within a second. A deploy key reaches all three (`deployKeyRoutes`),
+  has already been asked for; audited `deploy.canary.promote` and `deploy.canary.abort`. Both accept
+  `X-JD-Expected-Window-Id` with the `canary.id` from the read. A malformed or repeated value returns
+  400 and a replacement trial returns `409 canary_changed`. The update is conditional on that trial's
+  id and open, undecided state. Omitting the header retains the original behavior of deciding the
+  open trial. The run holding the trial carries the decision out within a second. A deploy key reaches all three (`deployKeyRoutes`),
   as it reaches promote and the instant rollback.
 - `jd canary status|promote|abort APP [--env]`.
 - The Runtime settings offer Canary beside Blue / green and Stop first, with its share, window and
